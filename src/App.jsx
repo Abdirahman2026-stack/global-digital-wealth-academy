@@ -17,7 +17,12 @@ const academyCourses=[
 ];
 
 function OpportunityDescription({text}) {
- const source=String(text||'').replace(/\r\n?/g,'\n').trim();
+ const source=String(text||'').replace(/\r\n?/g,'\n')
+  .replace(/([^\n])(#{1,3}\s+)/g,'$1\n$2')
+  .replace(/([^\n])(\b(?:Opportunity Overview|Areas of Opportunity|Who Can Apply\??|How to Apply|Important Information)\b\s*:)/gi,'$1\n\n## $2')
+  .replace(/([^\n])(?=(?:\d{1,2}[.)]\s+))/g,'$1\n')
+  .replace(/([^\n])(?=[-*+]\s+)/g,'$1\n')
+  .trim();
  if(!source)return <p className="opportunity-description-empty">No additional description has been provided.</p>;
  const lines=source.split('\n');
  const blocks=[];
@@ -43,8 +48,17 @@ function OpportunityDescription({text}) {
  })}</div>;
 }
 function OpportunityDescriptionPreview({text}) {
- const plain=String(text||'').replace(/#{1,3}\s/g,'').replace(/\*\*/g,'').replace(/^\s*[-*+]\s+/gm,'').replace(/^\s*\d+[.)]\s+/gm,'').replace(/\s+/g,' ').trim();
- return <p className="opportunity-preview">{plain||'Explore this opportunity and review its details before applying.'}</p>;
+ const plain=String(text||'')
+  .replace(/#{1,3}\s/g,'')
+  .replace(/\*\*/g,'')
+  .replace(/^\s*[-*+]\s+/gm,'')
+  .replace(/^\s*\d+[.)]\s+/gm,'')
+  .replace(/\b(?:Opportunity Overview|Areas of Opportunity|Who Can Apply\??|How to Apply|Important Information)\b\s*:?/gi,'')
+  .replace(/\s+/g,' ')
+  .trim();
+ const limit=190;
+ const summary=plain.length>limit?plain.slice(0,limit).replace(/\s+\S*$/,'').trimEnd()+'…':plain;
+ return <p className="opportunity-preview">{summary||'Explore this opportunity and review its details before applying.'}</p>;
 }
 
 export default function App(){
