@@ -19,7 +19,7 @@ const academyCourses=[
 function OpportunityDescription({text}) {
  const source=String(text||'').replace(/\r\n?/g,'\n')
   .replace(/([^\n])(#{1,3}\s+)/g,'$1\n$2')
-  .replace(/([^\n])(\b(?:Opportunity Overview|Areas of Opportunity|Who Can Apply\??|How to Apply|Important Information)\b\s*:)/gi,'$1\n\n## $2')
+  .replace(/([^\n])(\b(?:Opportunity Overview|Areas of Opportunity|Who Can Apply\??|How to Apply|Important Information|Eligibility(?: Criteria)?|Requirements?|Qualifications?|Benefits?|Responsibilities|What You(?:'|’)ll Do|What We Offer|Skills(?: Required)?|Application Process|Selection Process|Programme Details|Program Details|About (?:the )?(?:Role|Opportunity|Programme|Program)|Next Steps|Compensation|Payment Terms|Learning Outcomes|Key Responsibilities|How It Works)\b\s*:)/gi,'$1\n\n## $2')
   .replace(/([^\n])(?=(?:\d{1,2}[.)]\s+))/g,'$1\n')
   .replace(/([^\n])(?=[-*+]\s+)/g,'$1\n')
   .trim();
@@ -32,7 +32,7 @@ function OpportunityDescription({text}) {
  for(const raw of lines){
   const line=raw.trim();
   if(!line){flushParagraph();flushList();continue;}
-  const sectionHeading=line.match(/^(Opportunity Overview|Areas of Opportunity|Who Can Apply\??|How to Apply|Important Information)\s*:?\s*$/i);
+  const sectionHeading=line.match(/^(Opportunity Overview|Areas of Opportunity|Who Can Apply\??|How to Apply|Important Information|Eligibility(?: Criteria)?|Requirements?|Qualifications?|Benefits?|Responsibilities|What You(?:'|’)ll Do|What We Offer|Skills(?: Required)?|Application Process|Selection Process|Programme Details|Program Details|About (?:the )?(?:Role|Opportunity|Programme|Program)|Next Steps|Compensation|Payment Terms|Learning Outcomes|Key Responsibilities|How It Works)\s*:?\s*$/i);
   const heading=line.match(/^(#{1,3})\s+(.+)$/);
   const bullet=line.match(/^[-*+]\s+(.+)$/);
   const ordered=line.match(/^\d+[.)]\s+(.+)$/);
@@ -45,7 +45,7 @@ function OpportunityDescription({text}) {
  const inline=(value)=>String(value).split(/(\*\*[^*]+\*\*)/g).map((part,i)=>part.startsWith('**')&&part.endsWith('**')?<strong key={i}>{part.slice(2,-2)}</strong>:part);
  return <div className="opportunity-description">{blocks.map((block,i)=>{
   if(block.type==='p')return <p key={i}>{inline(block.text)}</p>;
-  if(block.type==='h1'||block.type==='h2'||block.type==='h3'){const Tag=block.type;const label=block.text.toLowerCase().replace(/[?:]/g,'').trim();const icon=/overview/.test(label)?'📋':/areas of opportunity/.test(label)?'🧭':/who can apply/.test(label)?'👥':/how to apply/.test(label)?'📝':/important information/.test(label)?'⚠️':'✦';return <Tag key={i} className="opportunity-section-heading"><span className="opportunity-section-icon" aria-hidden="true">{icon}</span><span>{inline(block.text)}</span></Tag>;}
+  if(block.type==='h1'||block.type==='h2'||block.type==='h3'){const Tag=block.type;const label=block.text.toLowerCase().replace(/[?:]/g,'').trim();const icon=/overview|about/.test(label)?'📋':/areas of opportunity|skills/.test(label)?'🧭':/who can apply|eligibility|qualifications/.test(label)?'👥':/how to apply|application process|next steps/.test(label)?'📝':/important information|requirements|payment terms/.test(label)?'⚠️':/benefits|what we offer|learning outcomes/.test(label)?'🎁':/responsibilities|what you.?ll do/.test(label)?'🛠️':/selection process|how it works/.test(label)?'🔄':/compensation/.test(label)?'💰':/programme details|program details/.test(label)?'📚':'✦';return <Tag key={i} className="opportunity-section-heading"><span className="opportunity-section-icon" aria-hidden="true">{icon}</span><span>{inline(block.text)}</span></Tag>;}
   const Tag=block.type;return <Tag key={i}>{block.items.map((item,j)=><li key={j}>{inline(item)}</li>)}</Tag>;
  })}</div>;
 }
@@ -68,7 +68,7 @@ function OpportunityDescriptionPreview({text}) {
   .replace(/\*\*/g,'')
   .replace(/^\s*[-*+]\s+/gm,'')
   .replace(/^\s*\d+[.)]\s+/gm,'')
-  .replace(/\b(?:Opportunity Overview|Areas of Opportunity|Who Can Apply\??|How to Apply|Important Information)\b\s*:?/gi,'')
+  .replace(/\b(?:Opportunity Overview|Areas of Opportunity|Who Can Apply\??|How to Apply|Important Information|Eligibility(?: Criteria)?|Requirements?|Qualifications?|Benefits?|Responsibilities|What You(?:'|’)ll Do|What We Offer|Skills(?: Required)?|Application Process|Selection Process|Programme Details|Program Details|About (?:the )?(?:Role|Opportunity|Programme|Program)|Next Steps|Compensation|Payment Terms|Learning Outcomes|Key Responsibilities|How It Works)\b\s*:?/gi,'')
   .replace(/\s+/g,' ')
   .trim();
  const limit=190;
