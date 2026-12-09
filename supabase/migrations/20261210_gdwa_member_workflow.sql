@@ -119,9 +119,10 @@ for insert to authenticated with check (
   and exists(select 1 from public.gdwa_work_assignments a where a.id = assignment_id and a.user_id = auth.uid())
 );
 drop policy if exists "Members update own submission and admins review" on public.gdwa_assignment_submissions;
-create policy "Members update own submission and admins review" on public.gdwa_assignment_submissions
-for update to authenticated using (user_id = auth.uid() or public.gdwa_is_admin())
-with check (user_id = auth.uid() or public.gdwa_is_admin());
+drop policy if exists "Admins review submissions" on public.gdwa_assignment_submissions;
+create policy "Admins review submissions" on public.gdwa_assignment_submissions
+for update to authenticated using (public.gdwa_is_admin())
+with check (public.gdwa_is_admin());
 
 drop policy if exists "Members and admins read payments" on public.gdwa_assignment_payments;
 create policy "Members and admins read payments" on public.gdwa_assignment_payments
