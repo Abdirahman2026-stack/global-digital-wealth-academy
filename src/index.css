@@ -16,3 +16,17 @@
 .application-message p{white-space:pre-wrap}
 .application-detail-note{font-size:12px;color:#65758a}
 @media(max-width:600px){.application-detail{padding:15px}.application-detail-heading{flex-direction:column}.application-detail-heading .outline-dark{align-self:flex-end}}
+
+/* Application status workflow and member alerts */
+.member-applications-heading{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.member-applications-heading h3{margin:0}
+.application-progress{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:18px 0 22px}
+.application-progress-step{display:flex;flex-direction:column;align-items:center;gap:7px;color:#8793a1;text-align:center}
+.application-progress-step span{width:28px;height:28px;border:1px solid #cbd4df;border-radius:50%;display:grid;place-items:center;font-size:11px;background:#fff}
+.application-progress-step small{text-transform:capitalize;font-size:10px}
+.application-progress-step.complete{color:#286444;font-weight:700}
+.application-progress-step.complete span{background:#eaf5ef;border-color:#78a88e;color:#286444}
+.application-outcome{padding:12px 14px;border-left:3px solid #b58a45;background:#fff;font-size:12px}
+.application-outcome.approved{border-color:#39815b;color:#286444}
+.application-outcome.rejected{border-color:#b04b4b;color:#8b3333}
+@media(max-width:600px){.member-applications-heading{align-items:flex-start;flex-direction:column}.application-progress-step small{font-size:9px}}
