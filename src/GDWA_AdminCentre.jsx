@@ -37,6 +37,7 @@ export default function AdminCentre({ supabase }) {
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [search, setSearch] = useState('');
+  const [decisionNotes, setDecisionNotes] = useState({});
 
   const notifyError = (message) => {
     setError(message || 'The requested action could not be completed.');
@@ -268,6 +269,27 @@ export default function AdminCentre({ supabase }) {
     }
   }
 
+  async function saveDecisionNote(application) {
+    if (!supabase) return;
+    setSaving(true);
+    setError('');
+    setNotice('');
+    const note = String(decisionNotes[application.id] ?? application.decision_notes ?? '').trim();
+    try {
+      const { error: requestError } = await supabase
+        .from('opportunity_applications')
+        .update({ decision_notes: note || null })
+        .eq('id', application.id);
+      if (requestError) throw requestError;
+      notifySuccess('Review-team message saved for this applicant.');
+      await loadApplications();
+    } catch (requestError) {
+      notifyError(requestError.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
   const filteredOpportunities = useMemo(() => {
     const term = search.trim().toLowerCase();
     if (!term) return opportunities;
@@ -457,7 +479,7 @@ export default function AdminCentre({ supabase }) {
         loading ? <p>Loading applications…</p> : filteredApplications.length ? (
           <div className="gdwa-admin-table-wrap">
             <table className="gdwa-admin-table gdwa-applications-table">
-              <thead><tr><th>Applicant</th><th>Opportunity</th><th>Application message</th><th>Submitted</th><th>Review status</th></tr></thead>
+              <thead><tr><th>Applicant</th><th>Opportunity</th><th>Application message</th><th>Submitted</th><th>Review status</th><th>Message to applicant</th></tr></thead>
               <tbody>
                 {filteredApplications.map((row) => (
                   <tr key={row.id}>
@@ -475,6 +497,20 @@ export default function AdminCentre({ supabase }) {
                       >
                         {APPLICATION_STATUSES.map((status) => <option key={status} value={status}>{statusLabel(status)}</option>)}
                       </select>
+                    </td>
+                    <td>
+                      <div className="gdwa-review-note-editor">
+                        <textarea
+                          rows="3"
+                          value={decisionNotes[row.id] ?? row.decision_notes ?? ''}
+                          onChange={(event) => setDecisionNotes((previous) => ({ ...previous, [row.id]: event.target.value }))}
+                          placeholder="Add next steps, request information, or explain the decision…"
+                          aria-label={`Message to ${displayName(row.member_profile)}`}
+                        />
+                        <button type="button" onClick={() => saveDecisionNote(row)} disabled={saving}>
+                          {saving ? 'Saving…' : 'Save message'}
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
