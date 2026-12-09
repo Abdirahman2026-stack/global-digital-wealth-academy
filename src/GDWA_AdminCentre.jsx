@@ -92,7 +92,7 @@ export default function AdminCentre({ supabase }) {
     if (opportunityIds.length) {
       const { data: listings, error: listingError } = await supabase
         .from('opportunities')
-        .select('id,title,company,category')
+        .select('id,title,category')
         .in('id', opportunityIds);
 
       if (listingError) throw listingError;
