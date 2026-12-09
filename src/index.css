@@ -53,3 +53,11 @@
 .opportunity-preview{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
 .opportunity-modal .opportunity-description{margin:18px 0 22px}
 @media(max-width:600px){.opportunity-description{font-size:13px}.opportunity-description h1{font-size:19px}.opportunity-description h2{font-size:17px}}
+
+
+/* Keep opportunity description lists visibly numbered or bulleted */
+.opportunity-description ul{list-style-type:disc!important}
+.opportunity-description ol{list-style-type:decimal!important}
+.opportunity-description li::marker{color:#b58a45}
+.opportunity-description ul,.opportunity-description ol{display:block}
+.opportunity-preview{display:block;max-height:5.4em;overflow:hidden;line-height:1.8}
