@@ -68,3 +68,10 @@
 .opportunity-modal-icon{width:56px;height:56px;margin-bottom:14px;font-size:29px}
 .op{position:relative}
 .opportunity-modal .opportunity-modal-icon{box-shadow:0 5px 16px #10243b12}
+
+
+/* Consistent icons beside opportunity detail section headings */
+.opportunity-description .opportunity-section-heading{display:flex;align-items:center;gap:9px;padding:10px 12px;margin:22px 0 12px;border-left:3px solid #b58a45;border-radius:0 8px 8px 0;background:#f8f5ef}
+.opportunity-description .opportunity-section-icon{display:inline-flex;flex:0 0 30px;width:30px;height:30px;align-items:center;justify-content:center;border:1px solid #eadfc9;border-radius:9px;background:#fffaf0;font-family:system-ui,sans-serif;font-size:17px;line-height:1}
+.opportunity-description .opportunity-section-heading span:last-child{display:inline-block}
+@media(max-width:600px){.opportunity-description .opportunity-section-heading{gap:8px;padding:9px 10px;margin:19px 0 10px}.opportunity-description .opportunity-section-icon{flex-basis:28px;width:28px;height:28px;font-size:16px}}
