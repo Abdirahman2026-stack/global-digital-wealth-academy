@@ -9,6 +9,7 @@ const EMPTY_FORM = {
   country: 'Worldwide',
   description: '',
   application_url: '',
+  deadline: '',
 };
 
 function formatDate(value) {
@@ -153,6 +154,7 @@ export default function AdminCentre({ supabase }) {
       country: row.country || 'Worldwide',
       description: row.description || '',
       application_url: row.application_url || row.apply_url || row.url || '',
+      deadline: row.deadline ? String(row.deadline).slice(0, 10) : '',
     });
     setNotice('');
     setError('');
@@ -177,6 +179,7 @@ export default function AdminCentre({ supabase }) {
       country: form.country.trim() || null,
       description: form.description.trim(),
       application_url: form.application_url.trim() || null,
+      deadline: form.deadline || null,
     };
 
     try {
@@ -305,7 +308,7 @@ export default function AdminCentre({ supabase }) {
     const term = search.trim().toLowerCase();
     if (!term) return opportunities;
     return opportunities.filter((row) =>
-      [row.title, row.company, row.category, row.country, row.description]
+      [row.title, row.company, row.category, row.country, row.description, row.deadline]
         .filter(Boolean)
         .join(' ')
         .toLowerCase()
@@ -445,6 +448,9 @@ export default function AdminCentre({ supabase }) {
               </label>
               <label>External application URL
                 <input type="url" value={form.application_url} onChange={(event) => setForm({ ...form, application_url: event.target.value })} placeholder="https://…" />
+              </label>
+              <label>Application deadline
+                <input type="date" value={form.deadline} onChange={(event) => setForm({ ...form, deadline: event.target.value })} />
               </label>
             </div>
 
