@@ -32,10 +32,12 @@ function OpportunityDescription({text}) {
  for(const raw of lines){
   const line=raw.trim();
   if(!line){flushParagraph();flushList();continue;}
+  const sectionHeading=line.match(/^(Opportunity Overview|Areas of Opportunity|Who Can Apply\??|How to Apply|Important Information)\s*:?\s*$/i);
   const heading=line.match(/^(#{1,3})\s+(.+)$/);
   const bullet=line.match(/^[-*+]\s+(.+)$/);
   const ordered=line.match(/^\d+[.)]\s+(.+)$/);
-  if(heading){flushParagraph();flushList();blocks.push({type:'h'+Math.min(heading[1].length,3),text:heading[2]});}
+  if(sectionHeading){flushParagraph();flushList();blocks.push({type:'h2',text:sectionHeading[1]});}
+  else if(heading){flushParagraph();flushList();blocks.push({type:'h'+Math.min(heading[1].length,3),text:heading[2]});}
   else if(bullet||ordered){flushParagraph();const type=bullet?'ul':'ol';if(listType&&listType!==type)flushList();listType=type;list.push((bullet||ordered)[1]);}
   else{flushList();paragraph.push(line);}
  }
