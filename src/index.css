@@ -30,3 +30,10 @@
 .application-outcome.approved{border-color:#39815b;color:#286444}
 .application-outcome.rejected{border-color:#b04b4b;color:#8b3333}
 @media(max-width:600px){.member-applications-heading{align-items:flex-start;flex-direction:column}.application-progress-step small{font-size:9px}}
+
+/* GDWA application review-team messages */
+.gdwa-review-note-editor{display:grid;gap:7px;min-width:210px}
+.gdwa-review-note-editor textarea{width:100%;min-height:68px;resize:vertical;padding:9px;border:1px solid #d7dce3;border-radius:8px;font:inherit;font-size:12px}
+.gdwa-review-note-editor button{justify-self:start;border:0;border-radius:7px;padding:8px 12px;background:#17243b;color:#fff;font-weight:600;cursor:pointer}
+.application-decision-note{margin:14px 0;padding:13px 15px;border-left:3px solid #b58a45;background:#fff9ed;border-radius:4px}
+.application-decision-note p{margin:6px 0 0;white-space:pre-wrap}
