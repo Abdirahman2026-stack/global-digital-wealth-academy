@@ -281,11 +281,17 @@ export default function AdminCentre({ supabase }) {
     setNotice('');
     const note = String(decisionNotes[application.id] ?? application.decision_notes ?? '').trim();
     try {
-      const { error: requestError } = await supabase
+      const { data: updatedApplication, error: requestError } = await supabase
         .from('opportunity_applications')
         .update({ decision_notes: note || null })
-        .eq('id', application.id);
+        .eq('id', application.id)
+        .select('id,decision_notes')
+        .maybeSingle();
       if (requestError) throw requestError;
+      if (!updatedApplication) {
+        throw new Error('The review-team message was not saved. Supabase returned no updated application. Check the administrator UPDATE policy and column permissions for decision_notes.');
+      }
+      setDecisionNotes((previous) => ({ ...previous, [application.id]: updatedApplication.decision_notes ?? '' }));
       notifySuccess('Review-team message saved for this applicant.');
       await loadApplications();
     } catch (requestError) {
