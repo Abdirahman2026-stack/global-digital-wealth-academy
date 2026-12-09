@@ -43,7 +43,7 @@ function OpportunityDescription({text}) {
  const inline=(value)=>String(value).split(/(\*\*[^*]+\*\*)/g).map((part,i)=>part.startsWith('**')&&part.endsWith('**')?<strong key={i}>{part.slice(2,-2)}</strong>:part);
  return <div className="opportunity-description">{blocks.map((block,i)=>{
   if(block.type==='p')return <p key={i}>{inline(block.text)}</p>;
-  if(block.type==='h1'||block.type==='h2'||block.type==='h3'){const Tag=block.type;return <Tag key={i}>{inline(block.text)}</Tag>;}
+  if(block.type==='h1'||block.type==='h2'||block.type==='h3'){const Tag=block.type;const label=block.text.toLowerCase().replace(/[?:]/g,'').trim();const icon=/overview/.test(label)?'📋':/areas of opportunity/.test(label)?'🧭':/who can apply/.test(label)?'👥':/how to apply/.test(label)?'📝':/important information/.test(label)?'⚠️':'✦';return <Tag key={i} className="opportunity-section-heading"><span className="opportunity-section-icon" aria-hidden="true">{icon}</span><span>{inline(block.text)}</span></Tag>;}
   const Tag=block.type;return <Tag key={i}>{block.items.map((item,j)=><li key={j}>{inline(item)}</li>)}</Tag>;
  })}</div>;
 }
