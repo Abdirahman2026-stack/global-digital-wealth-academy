@@ -37,3 +37,19 @@
 .gdwa-review-note-editor button{justify-self:start;border:0;border-radius:7px;padding:8px 12px;background:#17243b;color:#fff;font-weight:600;cursor:pointer}
 .application-decision-note{margin:14px 0;padding:13px 15px;border-left:3px solid #b58a45;background:#fff9ed;border-radius:4px}
 .application-decision-note p{margin:6px 0 0;white-space:pre-wrap}
+
+
+/* Structured, readable opportunity descriptions */
+.opportunity-description{color:#34465a;font-size:13px;line-height:1.8;overflow-wrap:anywhere}
+.opportunity-description p{margin:0 0 14px;white-space:normal}
+.opportunity-description h1,.opportunity-description h2,.opportunity-description h3{color:#10243b;font-family:Manrope,sans-serif;font-weight:800;line-height:1.3;margin:20px 0 9px}
+.opportunity-description h1{font-size:21px}
+.opportunity-description h2{font-size:18px}
+.opportunity-description h3{font-size:15px}
+.opportunity-description ul,.opportunity-description ol{margin:7px 0 17px;padding-left:24px}
+.opportunity-description li{padding-left:4px;margin:5px 0}
+.opportunity-description strong{color:#142a43;font-weight:800}
+.opportunity-description-empty{color:var(--muted);font-size:13px}
+.opportunity-preview{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.opportunity-modal .opportunity-description{margin:18px 0 22px}
+@media(max-width:600px){.opportunity-description{font-size:13px}.opportunity-description h1{font-size:19px}.opportunity-description h2{font-size:17px}}
