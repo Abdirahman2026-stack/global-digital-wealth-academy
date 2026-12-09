@@ -61,7 +61,7 @@ create index if not exists gdwa_assignments_user_idx on public.gdwa_work_assignm
 create index if not exists gdwa_submissions_assignment_idx on public.gdwa_assignment_submissions(assignment_id, submitted_at desc);
 create index if not exists gdwa_payments_user_idx on public.gdwa_assignment_payments(user_id, updated_at desc);
 
-create or replace function public.gdwa_is_admin()
+create or replace function public.gdwa_work_is_admin()
 returns boolean language sql stable security definer set search_path = public
 as $$
   select exists(select 1 from public.profiles p where p.id = auth.uid() and p.role = 'admin');
@@ -96,22 +96,22 @@ alter table public.gdwa_assignment_payments enable row level security;
 
 drop policy if exists "Members and admins read onboarding" on public.gdwa_application_onboarding;
 create policy "Members and admins read onboarding" on public.gdwa_application_onboarding
-for select to authenticated using (user_id = auth.uid() or public.gdwa_is_admin());
+for select to authenticated using (user_id = auth.uid() or public.gdwa_work_is_admin());
 drop policy if exists "Members update own onboarding checklist" on public.gdwa_application_onboarding;
 create policy "Members update own onboarding checklist" on public.gdwa_application_onboarding
-for update to authenticated using (user_id = auth.uid() or public.gdwa_is_admin())
-with check (user_id = auth.uid() or public.gdwa_is_admin());
+for update to authenticated using (user_id = auth.uid() or public.gdwa_work_is_admin())
+with check (user_id = auth.uid() or public.gdwa_work_is_admin());
 
 drop policy if exists "Members and admins read assignments" on public.gdwa_work_assignments;
 create policy "Members and admins read assignments" on public.gdwa_work_assignments
-for select to authenticated using (user_id = auth.uid() or public.gdwa_is_admin());
+for select to authenticated using (user_id = auth.uid() or public.gdwa_work_is_admin());
 drop policy if exists "Admins manage assignments" on public.gdwa_work_assignments;
 create policy "Admins manage assignments" on public.gdwa_work_assignments
-for all to authenticated using (public.gdwa_is_admin()) with check (public.gdwa_is_admin());
+for all to authenticated using (public.gdwa_work_is_admin()) with check (public.gdwa_work_is_admin());
 
 drop policy if exists "Members and admins read submissions" on public.gdwa_assignment_submissions;
 create policy "Members and admins read submissions" on public.gdwa_assignment_submissions
-for select to authenticated using (user_id = auth.uid() or public.gdwa_is_admin());
+for select to authenticated using (user_id = auth.uid() or public.gdwa_work_is_admin());
 drop policy if exists "Members submit own work" on public.gdwa_assignment_submissions;
 create policy "Members submit own work" on public.gdwa_assignment_submissions
 for insert to authenticated with check (
@@ -121,15 +121,15 @@ for insert to authenticated with check (
 drop policy if exists "Members update own submission and admins review" on public.gdwa_assignment_submissions;
 drop policy if exists "Admins review submissions" on public.gdwa_assignment_submissions;
 create policy "Admins review submissions" on public.gdwa_assignment_submissions
-for update to authenticated using (public.gdwa_is_admin())
-with check (public.gdwa_is_admin());
+for update to authenticated using (public.gdwa_work_is_admin())
+with check (public.gdwa_work_is_admin());
 
 drop policy if exists "Members and admins read payments" on public.gdwa_assignment_payments;
 create policy "Members and admins read payments" on public.gdwa_assignment_payments
-for select to authenticated using (user_id = auth.uid() or public.gdwa_is_admin());
+for select to authenticated using (user_id = auth.uid() or public.gdwa_work_is_admin());
 drop policy if exists "Admins manage payments" on public.gdwa_assignment_payments;
 create policy "Admins manage payments" on public.gdwa_assignment_payments
-for all to authenticated using (public.gdwa_is_admin()) with check (public.gdwa_is_admin());
+for all to authenticated using (public.gdwa_work_is_admin()) with check (public.gdwa_work_is_admin());
 
 -- Backfill onboarding rows for applications already approved before this migration.
 insert into public.gdwa_application_onboarding(application_id,user_id,instructions)
