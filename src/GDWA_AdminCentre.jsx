@@ -254,13 +254,18 @@ export default function AdminCentre({ supabase }) {
     setNotice('');
 
     try {
-      const { error: requestError } = await supabase
+      const { data: updatedApplication, error: requestError } = await supabase
         .from('opportunity_applications')
         .update({ status: nextStatus })
-        .eq('id', application.id);
+        .eq('id', application.id)
+        .select('id,status')
+        .maybeSingle();
 
       if (requestError) throw requestError;
-      notifySuccess(`Application status changed to ${statusLabel(nextStatus)}.`);
+      if (!updatedApplication) {
+        throw new Error('The application status was not changed. The database may be blocking administrator updates. Please check the opportunity_applications UPDATE policy for the administrator role in Supabase.');
+      }
+      notifySuccess(`Application status changed to ${statusLabel(updatedApplication.status)}.`);
       await loadApplications();
     } catch (requestError) {
       notifyError(requestError.message);
