@@ -1,0 +1,119 @@
+import React,{useCallback,useEffect,useMemo,useState} from 'react';
+
+const CHECKLIST=[
+  'Review the opportunity description and provider details.',
+  'Read the provider instructions and confirm any terms before starting.',
+  'Complete a relevant GDWA Academy course if you need the skills.',
+  'Wait for a specific assignment before treating the opportunity as paid work.'
+];
+const ASSIGNMENT_STATUSES=['assigned','in_progress','submitted','under_review','revision_requested','accepted','completed','cancelled'];
+const PAYMENT_STATUSES=['pending','processing','paid','failed','cancelled'];
+const label=value=>String(value||'').replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
+const date=value=>value?new Date(value+'T00:00:00').toLocaleDateString():'Not set';
+
+export default function GDWAWorkCentre({supabase,userId,isAdmin=false,applications=[]}){
+ const [onboarding,setOnboarding]=useState([]);
+ const [assignments,setAssignments]=useState([]);
+ const [allApplications,setAllApplications]=useState([]);
+ const [busy,setBusy]=useState(false);
+ const [message,setMessage]=useState('');
+ const [error,setError]=useState('');
+ const [form,setForm]=useState({application_id:'',title:'',description:'',requirements:'',deadline:'',currency:'USD',agreed_amount:''});
+ const [submissionText,setSubmissionText]=useState({});
+ const [reviewNotes,setReviewNotes]=useState({});
+ const [paymentForms,setPaymentForms]=useState({});
+ const approvedApps=useMemo(()=>allApplications.filter(a=>a.status==='approved'),[allApplications]);
+
+ const load=useCallback(async()=>{
+  if(!supabase||!userId)return;
+  setBusy(true);setError('');
+  try{
+   const [o,a]=await Promise.all([
+    supabase.from('gdwa_application_onboarding').select('*').order('created_at',{ascending:false}),
+    supabase.from('gdwa_work_assignments').select('*').order('created_at',{ascending:false})
+   ]);
+   if(o.error)throw o.error;if(a.error)throw a.error;
+   setOnboarding(o.data||[]);setAssignments(a.data||[]);
+   if(isAdmin){
+    const {data,error:appError}=await supabase.from('opportunity_applications').select('id,user_id,opportunity_id,status,application_message,created_at').eq('status','approved').order('created_at',{ascending:false});
+    if(appError)throw appError;
+    const ids=[...new Set((data||[]).map(x=>x.user_id).filter(Boolean))];
+    let profiles=[];
+    if(ids.length){const p=await supabase.from('profiles').select('id,full_name,email').in('id',ids);if(p.error)throw p.error;profiles=p.data||[];}
+    const map=new Map(profiles.map(x=>[x.id,x]));
+    setAllApplications((data||[]).map(x=>({...x,member:map.get(x.user_id)})));
+   }
+  }catch(e){setError(e.message||'The Work Centre could not load. Apply the GDWA database migration and try again.');}
+  finally{setBusy(false);}
+ },[supabase,userId,isAdmin]);
+ useEffect(()=>{load();},[load]);
+
+ async function saveChecklist(row,index,checked){
+  const next=[...new Set([...(row.completed_steps||[]).filter(n=>n!==index),...(checked?[index]:[])])].sort();
+  const status=next.length===CHECKLIST.length?'completed':next.length?'in_progress':'not_started';
+  const {error:e}=await supabase.from('gdwa_application_onboarding').update({completed_steps:next,onboarding_status:status,updated_at:new Date().toISOString()}).eq('application_id',row.application_id);
+  if(e){setError(e.message);return;}
+  setOnboarding(prev=>prev.map(x=>x.application_id===row.application_id?{...x,completed_steps:next,onboarding_status:status}:x));
+ }
+ async function createAssignment(e){
+  e.preventDefault();setBusy(true);setError('');setMessage('');
+  try{
+   const app=approvedApps.find(x=>x.id===form.application_id);if(!app)throw new Error('Choose an approved application.');
+   if(!form.title.trim()||!form.description.trim())throw new Error('Enter an assignment title and description.');
+   const payload={application_id:app.id,user_id:app.user_id,opportunity_id:app.opportunity_id,title:form.title.trim(),description:form.description.trim(),requirements:form.requirements.trim()||null,deadline:form.deadline||null,currency:form.currency.trim().toUpperCase()||'USD',agreed_amount:form.agreed_amount===''?null:Number(form.agreed_amount),status:'assigned'};
+   const {error:e}=await supabase.from('gdwa_work_assignments').insert(payload);if(e)throw e;
+   setMessage('Specific work assignment created and linked to the approved member.');setForm({application_id:'',title:'',description:'',requirements:'',deadline:'',currency:'USD',agreed_amount:''});await load();
+  }catch(e){setError(e.message||'Could not create assignment.');}finally{setBusy(false);}
+ }
+ async function updateAssignment(row,patch){
+  setBusy(true);setError('');setMessage('');
+  const {error:e}=await supabase.from('gdwa_work_assignments').update({...patch,updated_at:new Date().toISOString()}).eq('id',row.id);
+  if(e)setError(e.message);else{setMessage('Assignment updated.');await load();}
+  setBusy(false);
+ }
+ async function submitWork(row){
+  const text=String(submissionText[row.id]||'').trim();if(!text){setError('Describe the work you are submitting.');return;}
+  setBusy(true);setError('');setMessage('');
+  const {error:e}=await supabase.from('gdwa_assignment_submissions').insert({assignment_id:row.id,user_id:userId,submission_text:text});
+  if(e)setError(e.message);else{setSubmissionText(p=>({...p,[row.id]:''}));await updateAssignment(row,{status:'submitted'});setMessage('Your work has been submitted for review.');await load();}
+  setBusy(false);
+ }
+ async function reviewSubmission(row,submission,status){
+  setBusy(true);setError('');setMessage('');
+  const note=String(reviewNotes[submission.id]??submission.review_notes??'').trim();
+  const {error:e}=await supabase.from('gdwa_assignment_submissions').update({status,review_notes:note||null,reviewed_at:new Date().toISOString()}).eq('id',submission.id);
+  if(e)setError(e.message);else{await updateAssignment(row,{status:status==='accepted'?'accepted':status==='revision_requested'?'revision_requested':'under_review'});setMessage('Submission review saved.');await load();}
+  setBusy(false);
+ }
+ async function savePayment(row){
+  const current=paymentForms[row.id]||{};
+  const amount=current.amount??row.agreed_amount??'';
+  if(amount===''||Number(amount)<0){setError('Enter the agreed payment amount before saving a payment record.');return;}
+  setBusy(true);setError('');setMessage('');
+  const {error:e}=await supabase.from('gdwa_assignment_payments').upsert({assignment_id:row.id,user_id:row.user_id,amount:Number(amount),currency:String(current.currency||row.currency||'USD').toUpperCase(),status:current.status||'pending',payment_reference:current.reference||null,payment_note:current.note||null,paid_at:(current.status||'pending')==='paid'?new Date().toISOString():null,updated_at:new Date().toISOString()},{onConflict:'assignment_id'});
+  if(e)setError(e.message);else{setMessage('Payment record saved. A “paid” status should only be selected after payment is confirmed.');await load();}
+  setBusy(false);
+ }
+ const myAssignments=assignments.filter(x=>x.user_id===userId);
+ const myOnboarding=onboarding.filter(x=>x.user_id===userId);
+ const submissionsByAssignment=useMemo(()=>new Map(),[]);
+ return <section className="gdwa-work-centre">
+  <div className="gdwa-work-heading"><div><div className="eyebrow dark">MEMBER DEVELOPMENT & WORK</div><h2>Onboarding &amp; <em>Work Centre</em></h2><p>Complete your next steps, follow specific assignments and review any recorded payment terms.</p></div><button className="outline-dark" type="button" onClick={load} disabled={busy}>{busy?'Refreshing…':'Refresh'}</button></div>
+  {message&&<p className="gdwa-work-message" role="status">{message}</p>}{error&&<p className="gdwa-work-error" role="alert">{error}</p>}
+  {isAdmin&&<div className="gdwa-work-admin-form"><div className="eyebrow dark">CREATE A SPECIFIC WORK ASSIGNMENT</div><h3>Assign work to an approved member</h3><form onSubmit={createAssignment}>
+   <label>Approved application<select required value={form.application_id} onChange={e=>setForm(p=>({...p,application_id:e.target.value}))}><option value="">Select an approved application</option>{approvedApps.map(a=><option key={a.id} value={a.id}>{a.member?.full_name||a.member?.email||'GDWA member'} · {a.id.slice(0,8)}</option>)}</select></label>
+   <label>Assignment title<input required value={form.title} onChange={e=>setForm(p=>({...p,title:e.target.value}))} placeholder="e.g. Prepare three social media posts"/></label>
+   <label>Work description<textarea required rows="3" value={form.description} onChange={e=>setForm(p=>({...p,description:e.target.value}))} placeholder="Describe the actual work, deliverables and expected outcome."/></label>
+   <label>Requirements / deliverables<textarea rows="2" value={form.requirements} onChange={e=>setForm(p=>({...p,requirements:e.target.value}))} placeholder="File format, quality standard, submission method…"/></label>
+   <div className="gdwa-work-fields"><label>Deadline<input type="date" value={form.deadline} onChange={e=>setForm(p=>({...p,deadline:e.target.value}))}/></label><label>Currency<input maxLength="3" value={form.currency} onChange={e=>setForm(p=>({...p,currency:e.target.value}))}/></label><label>Agreed amount (optional)<input type="number" min="0" step="0.01" value={form.agreed_amount} onChange={e=>setForm(p=>({...p,agreed_amount:e.target.value}))}/></label></div>
+   <button className="gold" disabled={busy}>{busy?'Saving…':'Create assignment'}</button><p className="gdwa-work-footnote">Only create an assignment after the scope, deadline and payment terms have been agreed. Leave the amount blank if no payment has been agreed.</p>
+  </form></div>}
+  {!isAdmin&&<><div className="gdwa-work-subheading"><h3>My onboarding</h3><p>These steps help you understand the approved opportunity. Completion does not mean a job or payment is guaranteed.</p></div>{myOnboarding.length?myOnboarding.map(row=><article className="gdwa-onboarding-card" key={row.application_id}><b>Approved application onboarding</b><p>{row.instructions}</p><div className="gdwa-checklist">{CHECKLIST.map((item,i)=><label key={i}><input type="checkbox" checked={(row.completed_steps||[]).includes(i)} onChange={e=>saveChecklist(row,i,e.target.checked)}/><span>{item}</span></label>)}</div><small>Onboarding: {label(row.onboarding_status)}</small></article>):<p className="gdwa-work-empty">No approved application onboarding is available yet. Once an application is approved, your next steps will appear here.</p>}</>}
+  <div className="gdwa-work-subheading"><h3>{isAdmin?'Published work assignments':'My work assignments'}</h3><p>{isAdmin?'Review assigned work, submissions and payment records.':'Only specific assignments shown here represent work allocated to your account.'}</p></div>
+  {assignments.length?assignments.filter(x=>isAdmin||x.user_id===userId).map(row=>{
+   const subs=window.__gdwaNoop?[]:[];
+   return <article className="gdwa-assignment-card" key={row.id}><div className="gdwa-assignment-top"><div><small>{row.currency} {row.agreed_amount===null?'Payment not agreed':Number(row.agreed_amount).toFixed(2)}</small><h3>{row.title}</h3></div><span className="gdwa-assignment-status">{label(row.status)}</span></div><p>{row.description}</p>{row.requirements&&<p><b>Requirements:</b> {row.requirements}</p>}<p><b>Deadline:</b> {date(row.deadline)}</p>{isAdmin?<div className="gdwa-work-admin-controls"><label>Assignment status<select value={row.status} onChange={e=>updateAssignment(row,{status:e.target.value})}>{ASSIGNMENT_STATUSES.map(s=><option key={s} value={s}>{label(s)}</option>)}</select></label><div className="gdwa-work-payment"><b>Payment record</b><input type="number" min="0" step="0.01" placeholder="Amount" value={paymentForms[row.id]?.amount??row.agreed_amount??''} onChange={e=>setPaymentForms(p=>({...p,[row.id]:{...p[row.id],amount:e.target.value}}))}/><input maxLength="3" placeholder="Currency" value={paymentForms[row.id]?.currency??row.currency??'USD'} onChange={e=>setPaymentForms(p=>({...p,[row.id]:{...p[row.id],currency:e.target.value}}))}/><select value={paymentForms[row.id]?.status||'pending'} onChange={e=>setPaymentForms(p=>({...p,[row.id]:{...p[row.id],status:e.target.value}}))}>{PAYMENT_STATUSES.map(s=><option key={s} value={s}>{label(s)}</option>)}</select><input placeholder="Payment reference (optional)" value={paymentForms[row.id]?.reference||''} onChange={e=>setPaymentForms(p=>({...p,[row.id]:{...p[row.id],reference:e.target.value}}))}/><button className="outline-dark" type="button" onClick={()=>savePayment(row)} disabled={busy}>Save payment record</button></div></div>:<><label className="gdwa-work-submit">Submit completed work<textarea rows="3" value={submissionText[row.id]||''} onChange={e=>setSubmissionText(p=>({...p,[row.id]:e.target.value}))} placeholder="Describe your completed work and provide a link if relevant."/></label><button className="gold" type="button" onClick={()=>submitWork(row)} disabled={busy}>Submit work for review</button><p className="gdwa-work-footnote">Submission is recorded for review. Payment depends on the agreed terms and confirmation by the responsible provider.</p></>}</article>
+  }):<p className="gdwa-work-empty">{isAdmin?'No work assignments have been created yet.':'No specific work assignments have been allocated to you yet.'}</p>}
+  <p className="gdwa-work-disclaimer">GDWA records workflow information supplied by its administrators and providers. It does not itself guarantee employment, assignment availability, earnings or payment.</p>
+ </section>;
+}
