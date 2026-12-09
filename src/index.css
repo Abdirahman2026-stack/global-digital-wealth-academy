@@ -61,3 +61,10 @@
 .opportunity-description li::marker{color:#b58a45}
 .opportunity-description ul,.opportunity-description ol{display:block}
 .opportunity-preview{display:block;max-height:5.4em;overflow:hidden;line-height:1.8}
+
+
+/* Category icons for every opportunity card and detail view */
+.op .opportunity-icon,.opportunity-modal-icon{display:flex;align-items:center;justify-content:center;width:48px;height:48px;margin:0 0 16px;border:1px solid #eadfc9;border-radius:14px;background:linear-gradient(145deg,#fffaf0,#f5ead5);font-size:25px;line-height:1}
+.opportunity-modal-icon{width:56px;height:56px;margin-bottom:14px;font-size:29px}
+.op{position:relative}
+.opportunity-modal .opportunity-modal-icon{box-shadow:0 5px 16px #10243b12}
