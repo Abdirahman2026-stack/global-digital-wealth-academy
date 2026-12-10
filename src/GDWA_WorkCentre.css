@@ -4,3 +4,5 @@
 .gdwa-work-submission-list article>small{color:#8a6a35}
 .gdwa-work-review{display:grid;gap:8px;margin-top:8px}
 .gdwa-work-submission-list a{color:#8a672f;text-decoration:underline}
+
+.gdwa-work-payment .gdwa-payment-confirm{grid-column:1/-1;display:flex;grid-template-columns:auto 1fr;align-items:center;gap:9px;font-weight:600}.gdwa-work-payment .gdwa-payment-confirm input{width:auto;margin:0}
