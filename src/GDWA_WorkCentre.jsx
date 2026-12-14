@@ -118,6 +118,12 @@ export default function GDWAWorkCentre({supabase,userId,isAdmin=false,applicatio
   }catch(e){setError(e.message||'Could not create assignment.');}finally{setBusy(false);}
  }
  async function updateAssignment(row,patch){
+  if(['accepted','completed'].includes(patch.status)){
+   const confirmed=window.confirm('Before closing this assignment, confirm that all three required original GDWA promotional posts have been submitted and reviewed, with suitable graphics and captions. Only continue if every required deliverable is complete.');
+   if(!confirmed)return;
+   const accepted=submissions.filter(s=>s.assignment_id===row.id&&s.status==='accepted');
+   if(!accepted.length){setError('This assignment cannot be marked accepted or completed until at least one submission has been reviewed and accepted.');return;}
+  }
   if(patch.status==='cancelled'&&!window.confirm('Cancel this assignment? The member will no longer be expected to complete it.'))return;
   if(row.status==='cancelled'&&patch.status&&patch.status!=='cancelled'&&!window.confirm('Reopen this cancelled assignment?'))return;
   setBusy(true);setError('');setMessage('');
@@ -172,8 +178,18 @@ export default function GDWAWorkCentre({supabase,userId,isAdmin=false,applicatio
  async function reviewSubmission(row,submission,status){
   setBusy(true);setError('');setMessage('');
   const note=String(reviewNotes[submission.id]??submission.review_notes??'').trim();
+  // Update only the selected submission. Other submissions, including rejected
+  // submissions, retain their own independent review statuses and feedback.
   const {error:e}=await supabase.from('gdwa_assignment_submissions').update({status,review_notes:note||null,reviewed_at:new Date().toISOString()}).eq('id',submission.id);
-  if(e)setError(e.message);else{await updateAssignment(row,{status:status==='revision_requested'?'revision_requested':'under_review'});setMessage('Submission review saved. The overall assignment remains under review until an administrator confirms all required deliverables are complete.');await load();}
+  if(e){setError(e.message);setBusy(false);return;}
+  if(status==='revision_requested'&&!['cancelled','completed','accepted'].includes(row.status)){
+   const {error:assignmentError}=await supabase.from('gdwa_work_assignments').update({status:'revision_requested',updated_at:new Date().toISOString()}).eq('id',row.id);
+   if(assignmentError){setError(assignmentError.message);setBusy(false);return;}
+  }else if(['assigned','submitted'].includes(row.status)){
+   const {error:assignmentError}=await supabase.from('gdwa_work_assignments').update({status:'under_review',updated_at:new Date().toISOString()}).eq('id',row.id);
+   if(assignmentError){setError(assignmentError.message);setBusy(false);return;}
+  }
+  setMessage('Only this submission was updated. Other submission decisions remain unchanged. The overall assignment stays under review until all required deliverables are confirmed.');await load();
   setBusy(false);
  }
  async function savePayment(row){
