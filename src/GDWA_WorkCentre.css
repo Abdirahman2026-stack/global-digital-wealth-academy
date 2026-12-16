@@ -12,3 +12,5 @@
 .gdwa-submission-file img{display:block;max-width:100%;max-height:280px;object-fit:contain;border-radius:8px;border:1px solid #e2e7ed}
 .gdwa-submission-file video{display:block;width:100%;max-width:520px;max-height:320px;border-radius:8px;background:#101827}
 .gdwa-submission-file a{overflow-wrap:anywhere}
+
+.gdwa-native-picker-instruction{color:#34465a!important;font-size:12px!important}.gdwa-native-file-picker::file-selector-button{min-height:38px;margin-right:10px;padding:8px 13px;border:0;border-radius:6px;background:#10243b;color:#fff;font:600 13px Arial,sans-serif}.gdwa-native-file-picker{min-height:54px!important;touch-action:manipulation}
