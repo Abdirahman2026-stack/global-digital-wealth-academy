@@ -2,6 +2,7 @@ import React,{useEffect,useMemo,useState} from 'react';
 import{createClient}from'@supabase/supabase-js';
 import AdminCentre from './GDWA_AdminCentre.jsx';
 import GDWAWorkCentre from './GDWA_WorkCentre.jsx';
+import GDWAMobileUpload from './GDWA_MobileUpload.jsx';
 import './GDWA_WorkCentre.css';
 import './GDWA_AdminCentre.css';
 
@@ -130,6 +131,12 @@ export default function App(){
  const visible=useMemo(()=>rows.filter(x=>[x.title,x.description,x.category,x.country,x.company].filter(Boolean).join(' ').toLowerCase().includes(search.toLowerCase())&&(cat==='All'||x.category===cat)),[rows,search,cat]);
  const go=p=>{V(p);D(false);window.scrollTo({top:0,behavior:'smooth'})};
  const link=x=>x.application_url||x.apply_url||x.url||x.link;
+ const uploadAssignmentId=new URLSearchParams(window.location.search).get('upload');
+ if(uploadAssignmentId){
+  if(loading)return <main style={{minHeight:'100vh',padding:24,fontFamily:'inherit'}}>Loading your GDWA account…</main>;
+  if(!session)return <main style={{minHeight:'100vh',padding:24,maxWidth:560,margin:'0 auto',fontFamily:'inherit'}}><h1>Sign in to GDWA</h1><p>Please sign in with the account that received this assignment to upload your work.</p><button className="gold" onClick={()=>{M('signin');D(true)}}>Sign in</button></main>;
+  return <GDWAMobileUpload supabase={sb} userId={session.user.id} assignmentId={uploadAssignmentId}/>;
+ }
  return <div className="app"><div className="topline">A GLOBAL DIGITAL OPPORTUNITY ECOSYSTEM <span>BUILT FOR WHAT’S NEXT</span></div>
  <header><button className="brand" onClick={()=>go('home')}><b>✦</b><span>GLOBAL DIGITAL<small>WEALTH ACADEMY</small></span></button><nav>{[['Home','home'],['Opportunities','opportunities'],['Academy','academy'],['Partners','partners'],['Verify certificate','verify']].map(([n,p])=><button key={p} onClick={()=>go(p)}>{n}</button>)}</nav><div className="actions">{session?<><button className="plain" onClick={()=>go('dashboard')}>My dashboard</button><button className="gold small" onClick={logout}>Sign out</button></>:<><button className="plain" onClick={()=>{M('signin');D(true)}}>Log in</button><button className="gold small" onClick={()=>{M('signup');D(true)}}>Join GDWA</button></>}</div></header>
  {msg&&<div className="notice">{msg}<button onClick={()=>G('')}>×</button></div>}
