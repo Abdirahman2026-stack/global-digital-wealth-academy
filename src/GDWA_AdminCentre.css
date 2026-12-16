@@ -148,3 +148,31 @@
 .gdwa-admin-form textarea{min-height:68px}
 
 .gdwa-status.expired{background:#fbeaea;color:#9b3030}
+
+
+/* Opportunity verification review queue */
+.gdwa-review-queue{margin:20px 0 26px;padding:20px;border:1px solid #e2e6eb;background:#fbfcfd}
+.gdwa-review-queue-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:14px}
+.gdwa-review-queue-heading h3{font:800 19px Manrope,sans-serif;color:#10243b;margin:7px 0}
+.gdwa-review-queue-heading p{font-size:12px;line-height:1.65;color:var(--muted);margin:0}
+.gdwa-review-total{white-space:nowrap;padding:7px 10px;background:#f8f1e4;color:#805f2e;font-size:11px;font-weight:800}
+.gdwa-review-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:16px 0}
+.gdwa-review-summary div{padding:12px;background:#fff;border:1px solid #e5e9ee}
+.gdwa-review-summary strong{display:block;font:800 22px Manrope;color:#10243b}
+.gdwa-review-summary span{display:block;margin-top:3px;font-size:10px;color:#68788c}
+.gdwa-review-items{display:grid;gap:9px}
+.gdwa-review-item{display:flex;justify-content:space-between;align-items:center;gap:16px;padding:14px;background:#fff;border:1px solid #e5e9ee}
+.gdwa-review-item-main{min-width:0}
+.gdwa-review-item-main strong,.gdwa-review-item-main small{display:block}
+.gdwa-review-item-main strong{margin-top:7px;color:#17283d;font-size:13px}
+.gdwa-review-item-main small{margin-top:5px;color:#738196;font-size:10px;overflow-wrap:anywhere}
+.gdwa-review-item-main p{margin:7px 0 0;color:#596779;font-size:11px;line-height:1.5}
+.gdwa-review-priority{display:inline-block;padding:5px 8px;font-size:10px;font-weight:800;background:#eef1f5;color:#536477}
+.gdwa-review-priority.priority-0{background:#fbeaea;color:#9b3030}
+.gdwa-review-priority.priority-1{background:#fff2dd;color:#8a5b14}
+.gdwa-review-priority.priority-2,.gdwa-review-priority.priority-3{background:#edf2f8;color:#405a78}
+.gdwa-review-item-actions{display:flex;align-items:center;gap:10px;flex-shrink:0;flex-wrap:wrap}
+.gdwa-review-item-actions a{color:#956e31;font-size:11px;font-weight:800;text-decoration:none}
+.gdwa-review-item-actions button{border:1px solid #dce2e9;background:#fff;color:#17283d;padding:9px 11px;font-size:11px;font-weight:700}
+.gdwa-review-clear{padding:14px;background:#edf7f0;color:#286444;font-size:12px}
+@media(max-width:600px){.gdwa-review-queue{padding:14px}.gdwa-review-queue-heading{display:block}.gdwa-review-total{display:inline-block;margin-top:10px}.gdwa-review-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.gdwa-review-item{align-items:flex-start;flex-direction:column}.gdwa-review-item-actions{width:100%}}
