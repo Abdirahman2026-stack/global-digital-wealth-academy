@@ -139,3 +139,10 @@
   .opportunity-description .opportunity-section-heading{gap:8px;margin-top:19px}
   .opportunity-description .opportunity-section-icon{flex-basis:32px;width:32px;height:32px;font-size:16px}
 }
+
+
+/* Opportunity source verification */
+.op-verification{display:inline-flex;align-items:center;width:fit-content;max-width:100%;margin:10px 0 2px;padding:7px 10px;border-radius:8px;font-size:12px;font-weight:700;line-height:1.4}
+.op-verification.verified{background:#e8f4ed;color:#17633a;border:1px solid #c6e4d1}
+.op-verification.unverified{background:#fff5df;color:#805400;border:1px solid #f0dcae}
+.gdwa-admin-form textarea{min-height:68px}
