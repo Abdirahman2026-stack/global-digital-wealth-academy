@@ -95,6 +95,7 @@ export default function AdminCentre({ supabase }) {
   const [error, setError] = useState('');
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
+  const [sourceReviewConfirmed, setSourceReviewConfirmed] = useState(false);
   const [search, setSearch] = useState('');
   const [decisionNotes, setDecisionNotes] = useState({});
   const [, refreshReviewStatus] = useState(0);
@@ -204,10 +205,12 @@ export default function AdminCentre({ supabase }) {
   function resetForm() {
     setForm(EMPTY_FORM);
     setEditingId(null);
+    setSourceReviewConfirmed(false);
   }
 
   function editOpportunity(row) {
     setEditingId(row.id);
+    setSourceReviewConfirmed(false);
     setForm({
       title: row.title || '',
       company: row.company || '',
@@ -242,6 +245,15 @@ export default function AdminCentre({ supabase }) {
     if (form.verification_status === 'verified' && !sourceUrl) {
       return notifyError('Add the official provider source URL before marking this listing as verified.');
     }
+    const sourceDetailsChanged = Boolean(existingListing) && (
+      (existingListing.source_url || '') !== sourceUrl
+      || (existingListing.application_url || '') !== applicationUrl
+    );
+    const needsFreshSourceReview = form.verification_status === 'verified'
+      && (!existingListing || existingListing.verification_status !== 'verified' || sourceDetailsChanged);
+    if (needsFreshSourceReview && !sourceReviewConfirmed) {
+      return notifyError('Confirm that you have opened and checked the official provider source before marking this listing as verified.');
+    }
     if (sourceUrl && !isSecureHttpUrl(sourceUrl)) {
       return notifyError('The official source URL must be a valid HTTPS link.');
     }
@@ -271,11 +283,9 @@ export default function AdminCentre({ supabase }) {
       verification_notes: form.verification_notes.trim() || null,
       verified_at: form.verification_status !== 'verified'
         ? null
-        : existingListing?.verification_status === 'verified'
-          ? (existingListing.source_url === sourceUrl && (existingListing.application_url || '') === applicationUrl
-            ? existingListing.verified_at || null
-            : null)
-          : new Date().toISOString(),
+        : needsFreshSourceReview
+          ? new Date().toISOString()
+          : existingListing?.verified_at || null,
     };
 
     try {
@@ -645,6 +655,16 @@ export default function AdminCentre({ supabase }) {
                   <option value="rejected">Rejected / unsafe</option>
                 </select>
               </label>
+              {form.verification_status === 'verified' && (
+                <label className="gdwa-source-confirm">
+                  <input
+                    type="checkbox"
+                    checked={sourceReviewConfirmed}
+                    onChange={(event) => setSourceReviewConfirmed(event.target.checked)}
+                  />
+                  <span>I have opened the official provider source and checked that this opportunity, eligibility details and application route are current.</span>
+                </label>
+              )}
             </div>
             <label>Eligibility notes
               <textarea rows="2" value={form.eligibility_notes} onChange={(event) => setForm({ ...form, eligibility_notes: event.target.value })} placeholder="Countries, age, skills, experience or other restrictions." />
@@ -663,7 +683,7 @@ export default function AdminCentre({ supabase }) {
               <button type="submit" className="gold" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Create listing'}</button>
               {!editingId && <button type="button" className="gdwa-admin-secondary" onClick={resetForm}>Clear form</button>}
             </div>
-            <p className="gdwa-admin-footnote">Verified listings require an official HTTPS source link. Publishing requires both an official source link and an application link. Editing an existing verified listing will not renew its review date unless it is newly verified; changing either link clears the previous review date so the source must be checked again.</p>
+            <p className="gdwa-admin-footnote">Verified listings require an official HTTPS source link and an explicit confirmation that the provider page was checked. Publishing requires both an official source link and an application link. Editing an unchanged verified listing preserves its review date; changing either link requires a fresh source review.</p>
           </form>
 
           {loading ? <p>Loading opportunity listings…</p> : filteredOpportunities.length ? (
