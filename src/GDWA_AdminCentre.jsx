@@ -359,25 +359,49 @@ export default function AdminCentre({ supabase }) {
   }
 
   async function updateApplicationStatus(application, nextStatus) {
-    if (!APPLICATION_STATUSES.includes(nextStatus)) return;
+    if (!APPLICATION_STATUSES.includes(nextStatus) || nextStatus === (application.status || 'submitted')) return;
+
+    const note = String(decisionNotes[application.id] ?? application.decision_notes ?? '').trim();
+    const isFinalDecision = nextStatus === 'approved' || nextStatus === 'rejected';
+    if (isFinalDecision && !note) {
+      notifyError('Add a clear message to the applicant before approving or rejecting this application.');
+      return;
+    }
 
     setSaving(true);
     setError('');
     setNotice('');
 
     try {
+      const now = new Date().toISOString();
+      const updatePayload = { status: nextStatus };
+      if (nextStatus === 'reviewing') {
+        updatePayload.reviewed_at = application.reviewed_at || now;
+        updatePayload.decision_at = null;
+      } else if (isFinalDecision) {
+        updatePayload.reviewed_at = application.reviewed_at || now;
+        updatePayload.decision_at = now;
+        updatePayload.decision_notes = note;
+      } else {
+        updatePayload.reviewed_at = null;
+        updatePayload.decision_at = null;
+      }
+
       const { data: updatedApplication, error: requestError } = await supabase
         .from('opportunity_applications')
-        .update({ status: nextStatus })
+        .update(updatePayload)
         .eq('id', application.id)
-        .select('id,status')
+        .select('id,status,reviewed_at,decision_at,decision_notes')
         .maybeSingle();
 
       if (requestError) throw requestError;
       if (!updatedApplication) {
-        throw new Error('The application status was not changed. The database may be blocking administrator updates. Please check the opportunity_applications UPDATE policy for the administrator role in Supabase.');
+        throw new Error('The application status was not changed. Please check the administrator permissions for opportunity_applications.');
       }
-      notifySuccess(`Application status changed to ${statusLabel(updatedApplication.status)}.`);
+      if (isFinalDecision) {
+        setDecisionNotes((previous) => ({ ...previous, [application.id]: updatedApplication.decision_notes || '' }));
+      }
+      notifySuccess(`Application marked as ${statusLabel(updatedApplication.status)}.`);
       await loadApplications();
     } catch (requestError) {
       notifyError(requestError.message);
@@ -719,7 +743,7 @@ export default function AdminCentre({ supabase }) {
         loading ? <p>Loading applications…</p> : filteredApplications.length ? (
           <div className="gdwa-admin-table-wrap">
             <table className="gdwa-admin-table gdwa-applications-table">
-              <thead><tr><th>Applicant</th><th>Opportunity</th><th>Application message</th><th>Submitted</th><th>Review status</th><th>Message to applicant</th></tr></thead>
+              <thead><tr><th>Applicant</th><th>Opportunity</th><th>Application message</th><th>Submitted</th><th>Review status</th><th>Review started</th><th>Decision date</th><th>Message to applicant</th></tr></thead>
               <tbody>
                 {filteredApplications.map((row) => (
                   <tr key={row.id}>
@@ -738,6 +762,8 @@ export default function AdminCentre({ supabase }) {
                         {APPLICATION_STATUSES.map((status) => <option key={status} value={status}>{statusLabel(status)}</option>)}
                       </select>
                     </td>
+                    <td>{formatDate(row.reviewed_at)}</td>
+                    <td>{formatDate(row.decision_at)}</td>
                     <td>
                       <div className="gdwa-review-note-editor">
                         <textarea
