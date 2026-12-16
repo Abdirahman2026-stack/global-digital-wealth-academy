@@ -49,6 +49,23 @@ function opportunityReviewReason(row) {
   return null;
 }
 
+function opportunityClosingSoon(row) {
+  if (!row?.deadline || opportunityReviewState(row) !== 'verified') return null;
+  const raw = String(row.deadline);
+  const parsed = /^\\d{4}-\\d{2}-\\d{2}$/.test(raw)
+    ? new Date(Number(raw.slice(0, 4)), Number(raw.slice(5, 7)) - 1, Number(raw.slice(8, 10)))
+    : new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return null;
+  const deadlineDay = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+  const today = new Date();
+  const todayDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const daysLeft = Math.round((deadlineDay.getTime() - todayDay.getTime()) / 86400000);
+  if (daysLeft < 0 || daysLeft > 7) return null;
+  if (daysLeft <= 1) return { daysLeft, label: daysLeft === 0 ? 'Closes today' : '1 day left', priority: 0 };
+  if (daysLeft <= 3) return { daysLeft, label: 'Closing within 3 days', priority: 1 };
+  return { daysLeft, label: 'Closing within 7 days', priority: 2 };
+}
+
 function displayName(profile) {
   return profile?.full_name || profile?.name || profile?.display_name || 'GDWA member';
 }
@@ -405,6 +422,12 @@ export default function AdminCentre({ supabase }) {
     source: opportunityReviewQueue.filter((item) => item.review.priority === 2).length,
     unverified: opportunityReviewQueue.filter((item) => item.review.priority === 3).length,
   };
+  const closingSoonItems = useMemo(() => opportunities
+    .filter((row) => row.is_published === true || row.status === 'published')
+    .map((row) => ({ row, closing: opportunityClosingSoon(row) }))
+    .filter((item) => item.closing)
+    .sort((left, right) => left.closing.daysLeft - right.closing.daysLeft),
+  [opportunities]);
 
   if (!supabase) {
     return (
@@ -494,6 +517,7 @@ export default function AdminCentre({ supabase }) {
             <div><strong>{reviewQueueCounts.recheck}</strong><span>Re-check due</span></div>
             <div><strong>{reviewQueueCounts.source}</strong><span>Missing source</span></div>
             <div><strong>{reviewQueueCounts.unverified}</strong><span>Unverified</span></div>
+            <div><strong>{closingSoonItems.length}</strong><span>Closing soon (7 days)</span></div>
           </div>
           {opportunityReviewQueue.length ? (
             <div className="gdwa-review-items">
@@ -514,7 +538,30 @@ export default function AdminCentre({ supabase }) {
               ))}
             </div>
           ) : <p className="gdwa-review-clear">All current opportunity records meet the basic review checks. Continue monitoring provider deadlines.</p>}
-          <p className="gdwa-admin-footnote">This queue is generated from saved listing fields and deadlines. It does not contact providers or confirm live availability automatically.</p>
+          <div className="gdwa-closing-soon">
+            <div className="gdwa-closing-soon-heading">
+              <strong>Closing soon</strong>
+              <span>{closingSoonItems.length} published {closingSoonItems.length === 1 ? 'listing' : 'listings'} · next 7 days</span>
+            </div>
+            {closingSoonItems.length ? (
+              <div className="gdwa-review-items">
+                {closingSoonItems.map(({ row, closing }) => (
+                  <article className="gdwa-review-item" key={row.id}>
+                    <div className="gdwa-review-item-main">
+                      <span className={`gdwa-review-priority closing-priority-${closing.priority}`}>{closing.label}</span>
+                      <strong>{row.title || 'Untitled opportunity'}</strong>
+                      <small>{row.company || 'Provider not specified'} · Deadline: {formatDate(row.deadline)}</small>
+                    </div>
+                    <div className="gdwa-review-item-actions">
+                      {row.source_url && <a href={row.source_url} target="_blank" rel="noreferrer">Open source ↗</a>}
+                      <button type="button" onClick={() => editOpportunity(row)}>Review listing</button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : <p className="gdwa-review-clear">No verified published opportunities are due to close within the next 7 days.</p>}
+          </div>
+          <p className="gdwa-admin-footnote">This queue is generated from saved listing fields and deadlines. It does not contact providers or confirm live availability automatically. Closing-soon warnings are calculated from the recorded deadline and do not independently confirm that a provider is still accepting applications.</p>
         </section>
       )}
 
