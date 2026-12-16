@@ -19,7 +19,6 @@ export default function GDWAWorkCentre({supabase,userId,isAdmin=false,applicatio
  const [attachments,setAttachments]=useState([]);
  const [selectedFiles,setSelectedFiles]=useState({});
  const fileInputRefs=useRef({});
- const pendingFileInputRef=useRef(null);
  const [allApplications,setAllApplications]=useState([]);
  const [busy,setBusy]=useState(false);
  const [message,setMessage]=useState('');
@@ -65,37 +64,6 @@ export default function GDWAWorkCentre({supabase,userId,isAdmin=false,applicatio
   finally{setBusy(false);}
  },[supabase,userId,isAdmin]);
  useEffect(()=>{load();},[load]);
- // Listen at document level so Android/browser file-picker events are not dependent
- // on React's synthetic event handler or a ref callback being recreated.
- useEffect(()=>{
-  const readFiles=(input)=>{
-   if(!input||input.type!=='file'||!input.dataset.gdwaAssignmentId)return;
-   const rowId=input.dataset.gdwaAssignmentId;
-   const files=Array.from(input.files||[]);
-   setSelectedFiles(prev=>({...prev,[rowId]:files}));
-   setError('');
-   setMessage(files.length
-    ? 'File selected: '+files.map(file=>file.name+' ('+Math.max(1,Math.round(file.size/1024))+' KB)').join(', ')
-    : 'The file picker returned no file. Please choose the file and confirm it in Android’s picker.');
-  };
-  const onChange=event=>readFiles(event.target);
-  const onFocus=()=>{
-   const input=pendingFileInputRef.current;
-   if(!input)return;
-   window.setTimeout(()=>{
-    readFiles(input);
-    pendingFileInputRef.current=null;
-   },350);
-  };
-  document.addEventListener('change',onChange,true);
-  document.addEventListener('input',onChange,true);
-  window.addEventListener('focus',onFocus);
-  return ()=>{
-   document.removeEventListener('change',onChange,true);
-   document.removeEventListener('input',onChange,true);
-   window.removeEventListener('focus',onFocus);
-  };
- },[]);
 
  async function saveChecklist(row,index,checked){
   const next=[...new Set([...(row.completed_steps||[]).filter(n=>n!==index),...(checked?[index]:[])])].sort();
@@ -132,11 +100,25 @@ export default function GDWAWorkCentre({supabase,userId,isAdmin=false,applicatio
   setBusy(false);
  }
  function handleFileSelection(rowId,event){
-  const input=event.target;
-  const files=Array.from(input?.files||[]);
-  setSelectedFiles(prev=>({...prev,[rowId]:files}));
-  setError('');
-  setMessage(files.length?files.length+' file(s) selected. You can now submit your work.':'No files selected. Please choose a file and confirm.');
+  const input=event.currentTarget;
+  const newlySelected=Array.from(input?.files||[]);
+  if(!newlySelected.length)return;
+  setSelectedFiles(prev=>{
+   const existing=prev[rowId]||[];
+   const combined=[...existing];
+   for(const file of newlySelected){
+    if(!combined.some(old=>old.name===file.name&&old.size===file.size&&old.lastModified===file.lastModified))combined.push(file);
+   }
+   if(combined.length>10){
+    setError('A submission can contain up to 10 files. Remove some files or submit the rest separately.');
+    return prev;
+   }
+   setError('');
+   setMessage(combined.length+' file(s) ready to upload. You can add more or submit when ready.');
+   return {...prev,[rowId]:combined};
+  });
+  // Reset the native chooser so the same file can be selected again if needed.
+  input.value='';
  }
  async function submitWork(row){
   const text=String(submissionText[row.id]||'').trim();
@@ -231,7 +213,7 @@ export default function GDWAWorkCentre({supabase,userId,isAdmin=false,applicatio
    // Reflect the latest submission state until an administrator records the assignment decision.
    const displayAssignmentStatus=row.status==='assigned'&&latestSubmission?.status==='submitted'?'submitted':row.status==='assigned'&&latestSubmission?.status==='under_review'?'under_review':row.status;
    const payment=payments.find(p=>p.assignment_id===row.id);
-   return <article className="gdwa-assignment-card" key={row.id}><div className="gdwa-assignment-top"><div><small>{row.currency} {row.agreed_amount===null?'Payment not agreed':Number(row.agreed_amount).toFixed(2)}{isAdmin&&row.member? ' · '+(row.member.full_name||row.member.email||'GDWA member'):''}</small><h3>{row.title}</h3></div><span className="gdwa-assignment-status">{label(displayAssignmentStatus)}</span></div><p>{row.description}</p>{row.requirements&&<p><b>Requirements:</b> {row.requirements}</p>}<p><b>Deadline:</b> {date(row.deadline)}</p>{payment&&<div className="gdwa-work-payment-member"><b>Payment record:</b> {payment.currency} {Number(payment.amount).toFixed(2)} · <strong>{label(payment.status)}</strong>{payment.payment_reference&&<small>Reference: {payment.payment_reference}</small>}{payment.payment_note&&<small>{payment.payment_note}</small>}</div>}{subs.length>0&&<div className="gdwa-work-submission-list"><b>Work submissions</b>{subs.map(s=><article key={s.id}><small>{new Date(s.submitted_at).toLocaleString()} · {label(s.status)}</small><p>{s.submission_text}</p>{s.attachment_url&&<a href={s.attachment_url} target="_blank" rel="noreferrer">Open attachment ↗</a>}{attachments.filter(file=>file.submission_id===s.id).map(file=><div className="gdwa-submission-file" key={file.id}>{file.signed_url&&file.mime_type.startsWith('image/')?<a href={file.signed_url} target="_blank" rel="noreferrer"><img src={file.signed_url} alt={file.original_name}/></a>:file.signed_url&&file.mime_type.startsWith('video/')?<video src={file.signed_url} controls preload="metadata"/>:<a href={file.signed_url||'#'} target="_blank" rel="noreferrer">{file.original_name} · {Math.max(1,Math.round(file.file_size/1024))} KB ↗</a>}</div>)}{s.review_notes&&<p><b>Review note:</b> {s.review_notes}</p>}{isAdmin&&<div className="gdwa-work-review"><textarea rows="2" value={reviewNotes[s.id]??s.review_notes??''} onChange={e=>setReviewNotes(p=>({...p,[s.id]:e.target.value}))} placeholder="Review feedback for the member"/><select value={s.status} onChange={e=>reviewSubmission(row,s,e.target.value)}>{['under_review','accepted','revision_requested','rejected'].map(v=><option key={v} value={v}>{label(v)}</option>)}</select></div>}</article>)}</div>}{isAdmin?<div className="gdwa-work-admin-controls"><label>Assignment status<select value={displayAssignmentStatus} onChange={e=>updateAssignment(row,{status:e.target.value})}>{ASSIGNMENT_STATUSES.map(s=><option key={s} value={s}>{label(s)}</option>)}</select></label><div className="gdwa-work-payment"><b>Payment record</b><input type="number" min="0" step="0.01" placeholder="Amount" value={paymentForms[row.id]?.amount??payment?.amount??row.agreed_amount??''} onChange={e=>setPaymentForms(p=>({...p,[row.id]:{...p[row.id],amount:e.target.value}}))}/><input maxLength="3" placeholder="Currency" value={paymentForms[row.id]?.currency??payment?.currency??row.currency??'USD'} onChange={e=>setPaymentForms(p=>({...p,[row.id]:{...p[row.id],currency:e.target.value}}))}/><select value={paymentForms[row.id]?.status??payment?.status??'pending'} onChange={e=>setPaymentForms(p=>({...p,[row.id]:{...p[row.id],status:e.target.value,confirmPaid:e.target.value==='paid'?p[row.id]?.confirmPaid:false}}))}>{PAYMENT_STATUSES.map(s=><option key={s} value={s}>{label(s)}</option>)}</select><input placeholder="Payment reference" value={paymentForms[row.id]?.reference??payment?.payment_reference??''} onChange={e=>setPaymentForms(p=>({...p,[row.id]:{...p[row.id],reference:e.target.value}}))}/><input placeholder="Payment note / confirmation details" value={paymentForms[row.id]?.note??payment?.payment_note??''} onChange={e=>setPaymentForms(p=>({...p,[row.id]:{...p[row.id],note:e.target.value}}))}/><label className="gdwa-payment-confirm"><input type="checkbox" checked={!!paymentForms[row.id]?.confirmPaid} onChange={e=>setPaymentForms(p=>({...p,[row.id]:{...p[row.id],confirmPaid:e.target.checked}}))}/> I confirm this payment has actually been received.</label><button className="outline-dark" type="button" onClick={()=>savePayment(row)} disabled={busy}>Save payment record</button></div></div>:<><label className="gdwa-work-submit">Submit completed work<textarea rows="3" value={submissionText[row.id]||''} onChange={e=>setSubmissionText(p=>({...p,[row.id]:e.target.value}))} placeholder="Describe your completed work."/></label><label className="gdwa-work-submit">Paste a file sharing link (Google Drive, Dropbox, OneDrive, etc.)<input type="url" value={submissionLinks[row.id]||''} onChange={e=>setSubmissionLinks(p=>({...p,[row.id]:e.target.value}))} placeholder="https://…"/></label><small className="gdwa-work-footnote">For Google Drive, set General access to “Anyone with the link” and Viewer before submitting. The reviewer will open the link directly.</small><div className="gdwa-work-file-input"><label htmlFor={'gdwa-work-files-'+row.id}>Attach images, PDF or video</label><input ref={node=>{fileInputRefs.current[row.id]=node;}} data-gdwa-assignment-id={row.id} id={'gdwa-work-files-'+row.id} name="work-attachments" type="file" multiple aria-label="Choose up to ten work attachments" onChange={event=>handleFileSelection(row.id,event)} onClick={event=>{pendingFileInputRef.current=event.currentTarget;}}/><small>Attach up to 10 files per submission · Maximum 50 MB each. Images, PDF and video are supported.</small>{(selectedFiles[row.id]||[]).length>0?<div className="gdwa-work-selected-files" role="status" aria-live="polite"><b>{selectedFiles[row.id].length} file(s) ready:</b>{(selectedFiles[row.id]||[]).map((file,i)=><small key={i}>{file.name} · {Math.max(1,Math.round(file.size/1024))} KB</small>)}</div>:<small className="gdwa-work-file-hint" aria-live="polite">No files selected yet.</small>}</div><button className="gold" type="button" onClick={()=>submitWork(row)} disabled={busy}>{busy?'Submitting…':'Submit work for review'}</button><p className="gdwa-work-footnote">Submission is recorded for review. Payment depends on the agreed terms and confirmation by the responsible provider.</p></>}</article>
+   return <article className="gdwa-assignment-card" key={row.id}><div className="gdwa-assignment-top"><div><small>{row.currency} {row.agreed_amount===null?'Payment not agreed':Number(row.agreed_amount).toFixed(2)}{isAdmin&&row.member? ' · '+(row.member.full_name||row.member.email||'GDWA member'):''}</small><h3>{row.title}</h3></div><span className="gdwa-assignment-status">{label(displayAssignmentStatus)}</span></div><p>{row.description}</p>{row.requirements&&<p><b>Requirements:</b> {row.requirements}</p>}<p><b>Deadline:</b> {date(row.deadline)}</p>{payment&&<div className="gdwa-work-payment-member"><b>Payment record:</b> {payment.currency} {Number(payment.amount).toFixed(2)} · <strong>{label(payment.status)}</strong>{payment.payment_reference&&<small>Reference: {payment.payment_reference}</small>}{payment.payment_note&&<small>{payment.payment_note}</small>}</div>}{subs.length>0&&<div className="gdwa-work-submission-list"><b>Work submissions</b>{subs.map(s=><article key={s.id}><small>{new Date(s.submitted_at).toLocaleString()} · {label(s.status)}</small><p>{s.submission_text}</p>{s.attachment_url&&<a href={s.attachment_url} target="_blank" rel="noreferrer">Open attachment ↗</a>}{attachments.filter(file=>file.submission_id===s.id).map(file=><div className="gdwa-submission-file" key={file.id}>{file.signed_url&&file.mime_type.startsWith('image/')?<a href={file.signed_url} target="_blank" rel="noreferrer"><img src={file.signed_url} alt={file.original_name}/></a>:file.signed_url&&file.mime_type.startsWith('video/')?<video src={file.signed_url} controls preload="metadata"/>:<a href={file.signed_url||'#'} target="_blank" rel="noreferrer">{file.original_name} · {Math.max(1,Math.round(file.file_size/1024))} KB ↗</a>}</div>)}{s.review_notes&&<p><b>Review note:</b> {s.review_notes}</p>}{isAdmin&&<div className="gdwa-work-review"><textarea rows="2" value={reviewNotes[s.id]??s.review_notes??''} onChange={e=>setReviewNotes(p=>({...p,[s.id]:e.target.value}))} placeholder="Review feedback for the member"/><select value={s.status} onChange={e=>reviewSubmission(row,s,e.target.value)}>{['under_review','accepted','revision_requested','rejected'].map(v=><option key={v} value={v}>{label(v)}</option>)}</select></div>}</article>)}</div>}{isAdmin?<div className="gdwa-work-admin-controls"><label>Assignment status<select value={displayAssignmentStatus} onChange={e=>updateAssignment(row,{status:e.target.value})}>{ASSIGNMENT_STATUSES.map(s=><option key={s} value={s}>{label(s)}</option>)}</select></label><div className="gdwa-work-payment"><b>Payment record</b><input type="number" min="0" step="0.01" placeholder="Amount" value={paymentForms[row.id]?.amount??payment?.amount??row.agreed_amount??''} onChange={e=>setPaymentForms(p=>({...p,[row.id]:{...p[row.id],amount:e.target.value}}))}/><input maxLength="3" placeholder="Currency" value={paymentForms[row.id]?.currency??payment?.currency??row.currency??'USD'} onChange={e=>setPaymentForms(p=>({...p,[row.id]:{...p[row.id],currency:e.target.value}}))}/><select value={paymentForms[row.id]?.status??payment?.status??'pending'} onChange={e=>setPaymentForms(p=>({...p,[row.id]:{...p[row.id],status:e.target.value,confirmPaid:e.target.value==='paid'?p[row.id]?.confirmPaid:false}}))}>{PAYMENT_STATUSES.map(s=><option key={s} value={s}>{label(s)}</option>)}</select><input placeholder="Payment reference" value={paymentForms[row.id]?.reference??payment?.payment_reference??''} onChange={e=>setPaymentForms(p=>({...p,[row.id]:{...p[row.id],reference:e.target.value}}))}/><input placeholder="Payment note / confirmation details" value={paymentForms[row.id]?.note??payment?.payment_note??''} onChange={e=>setPaymentForms(p=>({...p,[row.id]:{...p[row.id],note:e.target.value}}))}/><label className="gdwa-payment-confirm"><input type="checkbox" checked={!!paymentForms[row.id]?.confirmPaid} onChange={e=>setPaymentForms(p=>({...p,[row.id]:{...p[row.id],confirmPaid:e.target.checked}}))}/> I confirm this payment has actually been received.</label><button className="outline-dark" type="button" onClick={()=>savePayment(row)} disabled={busy}>Save payment record</button></div></div>:<><label className="gdwa-work-submit">Submit completed work<textarea rows="3" value={submissionText[row.id]||''} onChange={e=>setSubmissionText(p=>({...p,[row.id]:e.target.value}))} placeholder="Describe your completed work."/></label><label className="gdwa-work-submit">Paste a file sharing link (Google Drive, Dropbox, OneDrive, etc.)<input type="url" value={submissionLinks[row.id]||''} onChange={e=>setSubmissionLinks(p=>({...p,[row.id]:e.target.value}))} placeholder="https://…"/></label><small className="gdwa-work-footnote">For Google Drive, set General access to “Anyone with the link” and Viewer before submitting. The reviewer will open the link directly.</small><div className="gdwa-work-file-input"><label htmlFor={'gdwa-work-files-'+row.id}>Choose files from your device</label><input ref={node=>{fileInputRefs.current[row.id]=node;}} id={'gdwa-work-files-'+row.id} name="work-attachments" type="file" multiple accept="image/*,application/pdf,video/mp4,video/quicktime,video/webm" aria-label="Choose images, PDF documents or videos from your device" onChange={event=>handleFileSelection(row.id,event)}/><small>Select up to 10 files from your phone. You may add files in more than one selection. Maximum 50 MB each.</small>{(selectedFiles[row.id]||[]).length>0?<div className="gdwa-work-selected-files" role="status" aria-live="polite"><b>{selectedFiles[row.id].length} file(s) ready:</b>{(selectedFiles[row.id]||[]).map((file,i)=><small key={i}>{file.name} · {Math.max(1,Math.round(file.size/1024))} KB</small>)}</div>:<small className="gdwa-work-file-hint" aria-live="polite">No files added yet. Tap the file chooser and select images from Gallery or Files.</small>}</div><button className="gold" type="button" onClick={()=>submitWork(row)} disabled={busy}>{busy?'Submitting…':'Submit work for review'}</button><p className="gdwa-work-footnote">Submission is recorded for review. Payment depends on the agreed terms and confirmation by the responsible provider.</p></>}</article>
   }):<p className="gdwa-work-empty">{isAdmin?'No work assignments have been created yet.':'No specific work assignments have been allocated to you yet.'}</p>}
   <p className="gdwa-work-disclaimer">GDWA records workflow information supplied by its administrators and providers. It does not itself guarantee employment, assignment availability, earnings or payment.</p>
  </section>;
