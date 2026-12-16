@@ -23,6 +23,16 @@ function formatDate(value) {
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString();
 }
 
+function isSecureHttpUrl(value) {
+  if (!value) return false;
+  try {
+    const parsed = new URL(String(value).trim());
+    return parsed.protocol === 'https:' && Boolean(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
 function opportunityReviewState(row) {
   if (row?.verification_status === 'rejected') return 'rejected';
   if (row?.verification_status === 'expired') return 'expired';
@@ -224,6 +234,24 @@ export default function AdminCentre({ supabase }) {
       return notifyError('Please enter an opportunity title and description.');
     }
 
+    const sourceUrl = form.source_url.trim();
+    const applicationUrl = form.application_url.trim();
+    const existingListing = editingId ? opportunities.find((row) => row.id === editingId) : null;
+    const existingIsPublished = existingListing?.is_published === true || existingListing?.status === 'published';
+
+    if (form.verification_status === 'verified' && !sourceUrl) {
+      return notifyError('Add the official provider source URL before marking this listing as verified.');
+    }
+    if (sourceUrl && !isSecureHttpUrl(sourceUrl)) {
+      return notifyError('The official source URL must be a valid HTTPS link.');
+    }
+    if (applicationUrl && !isSecureHttpUrl(applicationUrl)) {
+      return notifyError('The application URL must be a valid HTTPS link.');
+    }
+    if (existingIsPublished && (!sourceUrl || !applicationUrl)) {
+      return notifyError('This published listing must retain both its official source link and application link.');
+    }
+
     setSaving(true);
     setNotice('');
     setError('');
@@ -241,7 +269,13 @@ export default function AdminCentre({ supabase }) {
       eligibility_notes: form.eligibility_notes.trim() || null,
       fee_notes: form.fee_notes.trim() || null,
       verification_notes: form.verification_notes.trim() || null,
-      verified_at: form.verification_status === 'verified' ? new Date().toISOString() : null,
+      verified_at: form.verification_status !== 'verified'
+        ? null
+        : existingListing?.verification_status === 'verified'
+          ? (existingListing.source_url === sourceUrl && (existingListing.application_url || '') === applicationUrl
+            ? existingListing.verified_at || null
+            : null)
+          : new Date().toISOString(),
     };
 
     try {
@@ -265,6 +299,9 @@ export default function AdminCentre({ supabase }) {
 
   async function setOpportunityPublished(row, published) {
     if (!supabase) return;
+    if (published && (!isSecureHttpUrl(row.source_url) || !isSecureHttpUrl(row.application_url))) {
+      return notifyError('Before publishing, add valid HTTPS links for both the official source and the application page.');
+    }
     setSaving(true);
     setError('');
     setNotice('');
@@ -591,12 +628,14 @@ export default function AdminCentre({ supabase }) {
               </label>
               <label>External application URL
                 <input type="url" value={form.application_url} onChange={(event) => setForm({ ...form, application_url: event.target.value })} placeholder="https://…" />
+                <small className="gdwa-field-hint">Use the direct provider application page. HTTPS links only.</small>
               </label>
               <label>Application deadline
                 <input type="date" value={form.deadline} onChange={(event) => setForm({ ...form, deadline: event.target.value })} />
               </label>
               <label>Official source / provider page
                 <input type="url" value={form.source_url} onChange={(event) => setForm({ ...form, source_url: event.target.value })} placeholder="https://official-provider.example/opportunity" />
+                <small className="gdwa-field-hint">Required for verified listings. Use the employer or programme's official page.</small>
               </label>
               <label>Verification status
                 <select value={form.verification_status} onChange={(event) => setForm({ ...form, verification_status: event.target.value })}>
@@ -624,7 +663,7 @@ export default function AdminCentre({ supabase }) {
               <button type="submit" className="gold" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Create listing'}</button>
               {!editingId && <button type="button" className="gdwa-admin-secondary" onClick={resetForm}>Clear form</button>}
             </div>
-            <p className="gdwa-admin-footnote">New listings are saved as drafts unless your database policy or publication workflow specifies otherwise. Publish them from the register below.</p>
+            <p className="gdwa-admin-footnote">Verified listings require an official HTTPS source link. Publishing requires both an official source link and an application link. Editing an existing verified listing will not renew its review date unless it is newly verified; changing either link clears the previous review date so the source must be checked again.</p>
           </form>
 
           {loading ? <p>Loading opportunity listings…</p> : filteredOpportunities.length ? (
