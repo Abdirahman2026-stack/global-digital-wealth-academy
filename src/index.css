@@ -99,3 +99,24 @@
   .app>header .brand{gap:8px}
   .app>header .actions{gap:8px}
 }
+
+/* GDWA branded opportunity sorting menu */
+.opportunity-toolbar{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
+.opportunity-toolbar .search{flex:1 1 320px;min-width:0;margin:25px 0 15px}
+.opportunity-sort{display:flex;align-items:center;gap:10px;margin:0 0 0 auto;color:#526377;font-size:12px;font-weight:700}
+.opportunity-sort-control{position:relative;min-width:190px}
+.opportunity-sort-trigger{width:100%;min-height:44px;display:flex;align-items:center;justify-content:space-between;gap:18px;padding:10px 13px;border:1px solid #d8dfe7;border-radius:8px;background:#fff;color:#17283d;font-size:12px;font-weight:700;text-align:left;box-shadow:0 2px 7px #10243b08}
+.opportunity-sort-trigger:focus-visible,.opportunity-sort-menu button:focus-visible{outline:3px solid #d9b66e;outline-offset:2px}
+.opportunity-sort-chevron{color:#9b783e;font-size:19px;line-height:1}
+.opportunity-sort-menu{position:absolute;z-index:20;top:calc(100% + 7px);right:0;width:100%;min-width:210px;padding:6px;border:1px solid #e3e7ec;border-radius:11px;background:#fff;box-shadow:0 12px 32px #10243b20}
+.opportunity-sort-menu button{width:100%;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 11px;border:0;border-radius:7px;background:transparent;color:#26394f;text-align:left;font-size:12px}
+.opportunity-sort-menu button:hover,.opportunity-sort-menu button.selected{background:#f7f2e8;color:#10243b}
+.opportunity-sort-check{min-width:16px;color:#9b783e;font-weight:900}
+@media(max-width:600px){
+ .opportunity-toolbar{display:grid;grid-template-columns:1fr;gap:8px}
+ .opportunity-toolbar .search{width:100%;max-width:none;margin:18px 0 8px}
+ .opportunity-sort{width:100%;justify-content:space-between;margin:0 0 8px}
+ .opportunity-sort-control{flex:1;min-width:0;max-width:230px}
+ .opportunity-sort-trigger{min-height:46px}
+ .opportunity-sort-menu{min-width:0}
+}
