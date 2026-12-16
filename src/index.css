@@ -120,3 +120,27 @@
  .opportunity-sort-trigger{min-height:46px}
  .opportunity-sort-menu{min-width:0}
 }
+
+/* GDWA opportunity cards: clear metadata hierarchy and mobile spacing */
+.op{display:flex;flex-direction:column;align-items:stretch;min-width:0;min-height:100%;padding:26px 25px 22px;cursor:pointer;border-radius:2px;transition:border-color .18s ease,box-shadow .18s ease,transform .18s ease}
+.op:hover,.op:focus-visible{border-color:#c6a66b;box-shadow:0 10px 28px #10243b0d;outline:none;transform:translateY(-2px)}
+.op:focus-visible{outline:2px solid #d9b66e;outline-offset:3px}
+.op>small:first-of-type{display:block;line-height:1.6;margin-bottom:2px}
+.op h3{margin:13px 0 9px;line-height:1.35}
+.op-card-meta{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;margin-top:auto;padding:18px 0 16px;border-top:1px solid #edf0f3}
+.op-meta-item{display:grid;grid-template-columns:105px minmax(0,1fr);align-items:start;gap:10px;min-width:0}
+.op-meta-label{color:#8290a0;font-size:10px;font-weight:700;letter-spacing:.35px;text-transform:uppercase;line-height:1.6}
+.op-meta-item b{color:#34465a;font-size:11px;font-weight:700;line-height:1.6;overflow-wrap:anywhere}
+.op-card-action{display:flex;align-items:center;justify-content:flex-start;padding-top:13px;border-top:1px solid #edf0f3}
+.op-open{display:inline-flex;align-items:center;gap:8px;color:#8a682f;font-size:12px;font-weight:800;line-height:1.5}
+.op-open span{font-size:17px;transition:transform .18s ease}
+.op:hover .op-open span{transform:translateX(3px)}
+.op>a{align-self:flex-start}
+@media(max-width:600px){
+ .op{padding:22px 19px 19px}
+ .op-card-meta{gap:11px;padding:15px 0 14px}
+ .op-meta-item{grid-template-columns:94px minmax(0,1fr);gap:8px}
+ .op-meta-label{font-size:9px}
+ .op-meta-item b{font-size:11px}
+ .op-open{font-size:11px}
+}
