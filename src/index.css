@@ -147,3 +147,7 @@
 
 /* Clear opportunity type labels */
 .op-card-labels{display:flex;flex-direction:column;align-items:flex-start;gap:7px;margin-bottom:7px}.op-card-labels small{display:block}.op-type-label{display:inline-flex;align-items:center;border:1px solid #e5d8bd;border-radius:999px;background:#fbf7ef;color:#755522;padding:5px 10px;font-size:10px;font-weight:800;letter-spacing:.02em;line-height:1.2}.op-type-label.type-training{background:#eef5ff;border-color:#d5e3f5;color:#315b87}.op-type-label.type-innovation{background:#f2f0ff;border-color:#ded8fb;color:#55458d}.op-type-label.type-volunteer{background:#edf7f0;border-color:#d5eadb;color:#316747}.op-type-label.type-project{background:#f1f4f7;border-color:#dce3e9;color:#42566a}.op-modal-type{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin:10px 0 12px}
+
+
+/* Clearer GDWA source-review wording and dated review context */
+.op-review-date{display:block;margin:5px 0 12px;color:#718096;font-size:10px;line-height:1.5}
