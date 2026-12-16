@@ -10,6 +10,11 @@ const EMPTY_FORM = {
   description: '',
   application_url: '',
   deadline: '',
+  verification_status: 'unverified',
+  source_url: '',
+  eligibility_notes: '',
+  fee_notes: '',
+  verification_notes: '',
 };
 
 function formatDate(value) {
@@ -155,6 +160,11 @@ export default function AdminCentre({ supabase }) {
       description: row.description || '',
       application_url: row.application_url || row.apply_url || row.url || '',
       deadline: row.deadline ? String(row.deadline).slice(0, 10) : '',
+      verification_status: row.verification_status || 'unverified',
+      source_url: row.source_url || '',
+      eligibility_notes: row.eligibility_notes || '',
+      fee_notes: row.fee_notes || '',
+      verification_notes: row.verification_notes || '',
     });
     setNotice('');
     setError('');
@@ -180,6 +190,12 @@ export default function AdminCentre({ supabase }) {
       description: form.description.trim(),
       application_url: form.application_url.trim() || null,
       deadline: form.deadline || null,
+      verification_status: form.verification_status || 'unverified',
+      source_url: form.source_url.trim() || null,
+      eligibility_notes: form.eligibility_notes.trim() || null,
+      fee_notes: form.fee_notes.trim() || null,
+      verification_notes: form.verification_notes.trim() || null,
+      verified_at: form.verification_status === 'verified' ? new Date().toISOString() : null,
     };
 
     try {
@@ -452,7 +468,27 @@ export default function AdminCentre({ supabase }) {
               <label>Application deadline
                 <input type="date" value={form.deadline} onChange={(event) => setForm({ ...form, deadline: event.target.value })} />
               </label>
+              <label>Official source / provider page
+                <input type="url" value={form.source_url} onChange={(event) => setForm({ ...form, source_url: event.target.value })} placeholder="https://official-provider.example/opportunity" />
+              </label>
+              <label>Verification status
+                <select value={form.verification_status} onChange={(event) => setForm({ ...form, verification_status: event.target.value })}>
+                  <option value="unverified">Not yet verified</option>
+                  <option value="verified">Verified by GDWA</option>
+                  <option value="expired">Expired / closed</option>
+                  <option value="rejected">Rejected / unsafe</option>
+                </select>
+              </label>
             </div>
+            <label>Eligibility notes
+              <textarea rows="2" value={form.eligibility_notes} onChange={(event) => setForm({ ...form, eligibility_notes: event.target.value })} placeholder="Countries, age, skills, experience or other restrictions." />
+            </label>
+            <label>Fees and payment notes
+              <textarea rows="2" value={form.fee_notes} onChange={(event) => setForm({ ...form, fee_notes: event.target.value })} placeholder="State whether applying is free, whether training is paid, or if fees are unclear." />
+            </label>
+            <label>Verification notes (internal)
+              <textarea rows="2" value={form.verification_notes} onChange={(event) => setForm({ ...form, verification_notes: event.target.value })} placeholder="What was checked, who was contacted and any limitations." />
+            </label>
 
             <label>Opportunity description *
               <textarea required rows="4" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} placeholder="Describe the opportunity, requirements and application process." />
@@ -467,7 +503,7 @@ export default function AdminCentre({ supabase }) {
           {loading ? <p>Loading opportunity listings…</p> : filteredOpportunities.length ? (
             <div className="gdwa-admin-table-wrap">
               <table className="gdwa-admin-table">
-                <thead><tr><th>Opportunity</th><th>Category / location</th><th>Created</th><th>Publication</th><th>Actions</th></tr></thead>
+                <thead><tr><th>Opportunity</th><th>Category / location</th><th>Created</th><th>Publication</th><th>Verification</th><th>Actions</th></tr></thead>
                 <tbody>
                   {filteredOpportunities.map((row) => {
                     const published = row.is_published === true || row.status === 'published';
@@ -477,6 +513,7 @@ export default function AdminCentre({ supabase }) {
                         <td>{row.category || '—'}<small>{row.country || '—'}</small></td>
                         <td>{formatDate(row.created_at)}</td>
                         <td><span className={`gdwa-status ${published ? 'live' : 'draft'}`}>{published ? 'Published' : 'Draft / Unpublished'}</span></td>
+                        <td><span className={`gdwa-status ${row.verification_status === 'verified' ? 'live' : 'draft'}`}>{row.verification_status === 'verified' ? 'Verified' : row.verification_status === 'expired' ? 'Expired' : row.verification_status === 'rejected' ? 'Rejected' : 'Unverified'}</span><small>{row.source_url ? 'Source supplied' : 'No source URL'}</small></td>
                         <td><div className="gdwa-row-actions">
                           <button type="button" onClick={() => editOpportunity(row)}>Edit</button>
                           <button type="button" onClick={() => setOpportunityPublished(row, !published)} disabled={saving}>{published ? 'Unpublish' : 'Publish'}</button>
