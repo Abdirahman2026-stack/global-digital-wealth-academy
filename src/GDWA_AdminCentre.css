@@ -193,3 +193,7 @@
 }
 
 .gdwa-field-hint{display:block;margin-top:6px;color:#748397;font-size:10px;font-weight:400;line-height:1.5}
+
+.gdwa-source-confirm{display:flex;align-items:flex-start;gap:9px;padding:11px 12px;border:1px solid rgba(194,151,62,.42);border-radius:9px;background:rgba(194,151,62,.07);font-size:12px;line-height:1.5;color:#344256}
+.gdwa-source-confirm input{width:16px;height:16px;flex:0 0 16px;margin:1px 0 0;accent-color:#b78a31}
+.gdwa-source-confirm span{display:block}
