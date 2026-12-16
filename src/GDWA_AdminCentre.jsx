@@ -39,6 +39,16 @@ function opportunityReviewState(row) {
   return 'unverified';
 }
 
+function opportunityReviewReason(row) {
+  const state = opportunityReviewState(row);
+  if (state === 'expired') return { priority: 0, label: 'Expired or deadline passed', detail: 'Confirm the provider status, then close or update the listing.' };
+  if (state === 'rejected') return { priority: 0, label: 'Rejected / unsafe', detail: 'Keep unpublished while the concern is unresolved.' };
+  if (state === 'recheck') return { priority: 1, label: '30-day verification review due', detail: 'Revisit the official provider source and refresh the check date.' };
+  if (!row?.source_url) return { priority: 2, label: 'Official source URL missing', detail: 'Add a credible provider source before treating this listing as verified.' };
+  if (state === 'unverified') return { priority: 3, label: 'Not yet verified', detail: 'Review eligibility, fees, provider identity and application route.' };
+  return null;
+}
+
 function displayName(profile) {
   return profile?.full_name || profile?.name || profile?.display_name || 'GDWA member';
 }
@@ -383,6 +393,18 @@ export default function AdminCentre({ supabase }) {
 
   const publishedCount = opportunities.filter((row) => row.is_published === true || row.status === 'published').length;
   const pendingCount = applications.filter((row) => (row.status || 'submitted') === 'submitted').length;
+  const opportunityReviewQueue = useMemo(() => opportunities
+    .map((row) => ({ row, review: opportunityReviewReason(row) }))
+    .filter((item) => item.review)
+    .sort((left, right) => left.review.priority - right.review.priority
+      || new Date(left.row.deadline || left.row.created_at || 0) - new Date(right.row.deadline || right.row.created_at || 0)),
+  [opportunities]);
+  const reviewQueueCounts = {
+    urgent: opportunityReviewQueue.filter((item) => item.review.priority === 0).length,
+    recheck: opportunityReviewQueue.filter((item) => item.review.priority === 1).length,
+    source: opportunityReviewQueue.filter((item) => item.review.priority === 2).length,
+    unverified: opportunityReviewQueue.filter((item) => item.review.priority === 3).length,
+  };
 
   if (!supabase) {
     return (
@@ -456,6 +478,45 @@ export default function AdminCentre({ supabase }) {
           placeholder={`Search ${activeTab}…`}
         />
       </label>
+
+      {activeTab === 'opportunities' && (
+        <section className="gdwa-review-queue" aria-labelledby="gdwa-review-queue-title">
+          <div className="gdwa-review-queue-heading">
+            <div>
+              <div className="eyebrow dark">LISTING QUALITY CONTROL</div>
+              <h3 id="gdwa-review-queue-title">Opportunity review queue</h3>
+              <p>Items are ordered by urgency. Review the official provider source before changing a listing's status.</p>
+            </div>
+            <span className="gdwa-review-total">{opportunityReviewQueue.length} need attention</span>
+          </div>
+          <div className="gdwa-review-summary">
+            <div><strong>{reviewQueueCounts.urgent}</strong><span>Urgent / closed</span></div>
+            <div><strong>{reviewQueueCounts.recheck}</strong><span>Re-check due</span></div>
+            <div><strong>{reviewQueueCounts.source}</strong><span>Missing source</span></div>
+            <div><strong>{reviewQueueCounts.unverified}</strong><span>Unverified</span></div>
+          </div>
+          {opportunityReviewQueue.length ? (
+            <div className="gdwa-review-items">
+              {opportunityReviewQueue.map(({ row, review }) => (
+                <article className="gdwa-review-item" key={row.id}>
+                  <div className="gdwa-review-item-main">
+                    <span className={`gdwa-review-priority priority-${review.priority}`}>{review.label}</span>
+                    <strong>{row.title || 'Untitled opportunity'}</strong>
+                    <small>{row.company || 'Provider not specified'} · {row.category || 'Uncategorised'} · {row.country || 'Location not specified'}</small>
+                    <p>{review.detail}</p>
+                    <small>{row.deadline ? `Deadline: ${formatDate(row.deadline)}` : 'No deadline recorded'}{row.verified_at ? ` · Last checked: ${formatDate(row.verified_at)}` : ''}</small>
+                  </div>
+                  <div className="gdwa-review-item-actions">
+                    {row.source_url && <a href={row.source_url} target="_blank" rel="noreferrer">Open source ↗</a>}
+                    <button type="button" onClick={() => editOpportunity(row)}>Review listing</button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : <p className="gdwa-review-clear">All current opportunity records meet the basic review checks. Continue monitoring provider deadlines.</p>}
+          <p className="gdwa-admin-footnote">This queue is generated from saved listing fields and deadlines. It does not contact providers or confirm live availability automatically.</p>
+        </section>
+      )}
 
       {activeTab === 'opportunities' && (
         <>
