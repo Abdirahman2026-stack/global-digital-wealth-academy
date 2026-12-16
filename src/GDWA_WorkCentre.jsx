@@ -100,21 +100,48 @@ export default function GDWAWorkCentre({supabase,userId,isAdmin=false,applicatio
   if(e)setError(e.message);else{setMessage('Assignment updated.');await load();}
   setBusy(false);
  }
- function openAlternatePhonePicker(rowId){
-  // Create a fresh input outside React's render tree. This avoids relying on a
-  // React-managed input node surviving Android's external picker hand-off.
-  const input=document.createElement('input');
-  input.type='file';
-  input.multiple=true;
-  input.accept='image/*,.pdf,application/pdf,video/mp4,video/quicktime,video/webm';
-  input.setAttribute('aria-label','Choose work files from your Android device');
-  Object.assign(input.style,{position:'fixed',left:'0',top:'0',width:'2px',height:'2px',opacity:'0.01',zIndex:'2147483647'});
-  document.body.appendChild(input);
-  input.addEventListener('change',()=>{
-   handleFileSelection(rowId,{currentTarget:input});
-   input.remove();
-  },{once:true});
-  input.click();
+ async function openAlternatePhonePicker(rowId){
+  // Prefer the browser File System Access picker where available. It returns
+  // file handles directly, avoiding the Android <input type="file"> hand-off
+  // that has repeatedly returned an empty FileList on this device.
+  const fallback=()=>{
+   const input=fileInputRefs.current[rowId];
+   try{
+    if(typeof input?.showPicker==='function')input.showPicker();
+    else input?.click();
+    setMessage('This browser is using its standard phone file picker. If no filename appears, this browser does not expose a working file-selection API for this session.');
+   }catch(e){
+    setError('The phone file picker could not be opened: '+(e.message||'browser restriction'));
+   }
+  };
+  if(typeof window==='undefined'||typeof window.showOpenFilePicker!=='function'){
+   fallback();
+   return;
+  }
+  try{
+   const handles=await window.showOpenFilePicker({
+    multiple:true,
+    excludeAcceptAllOption:false,
+    types:[{description:'GDWA work files',accept:{
+     'image/jpeg':['.jpg','.jpeg'],
+     'image/png':['.png'],
+     'image/webp':['.webp'],
+     'image/gif':['.gif'],
+     'application/pdf':['.pdf'],
+     'video/mp4':['.mp4'],
+     'video/quicktime':['.mov'],
+     'video/webm':['.webm']
+    }}]
+   });
+   const picked=await Promise.all(handles.map(handle=>handle.getFile()));
+   if(!picked.length){setMessage('No files were selected.');return;}
+   handlePickedFiles(rowId,picked);
+  }catch(e){
+   if(e?.name==='AbortError')return;
+   // Some mobile browsers expose the API but do not implement it fully.
+   // Fall back to the visible native input rather than blocking the member.
+   fallback();
+  }
  }
  function checkNativeFileList(rowId){
   // Read the actual DOM FileList on demand. This distinguishes a missing
@@ -133,14 +160,16 @@ export default function GDWAWorkCentre({supabase,userId,isAdmin=false,applicatio
   setError('');
   setMessage('GDWA can read '+picked.length+' selected file(s) from your phone.');
  }
- function handleFileSelection(rowId,event){
-  // Use React's file-input onChange event directly. This keeps selection handling
-  // in the component lifecycle instead of attaching native listeners in a ref,
-  // which can be detached/re-attached during Android picker return and rerenders.
-  const input=event.currentTarget;
-  const picked=Array.from(input?.files||[]);
+ function handlePickedFiles(rowId,pickedFiles){
+  const picked=Array.from(pickedFiles||[]);
   if(!picked.length){
-   setMessage('The picker returned without any files. Please select a file and confirm Open or Done.');
+   setMessage('The picker returned without any files. Please try again.');
+   return;
+  }
+  const allowed=['image/jpeg','image/png','image/webp','image/gif','application/pdf','video/mp4','video/quicktime','video/webm'];
+  const invalidType=picked.find(file=>!allowed.includes(file.type));
+  if(invalidType){
+   setError(invalidType.name+' is not a supported file type. Choose an image, PDF or video file.');
    return;
   }
   const existing=selectedFiles[rowId]||[];
@@ -160,6 +189,9 @@ export default function GDWAWorkCentre({supabase,userId,isAdmin=false,applicatio
   setSelectedFiles(prev=>({...prev,[rowId]:combined}));
   setError('');
   setMessage(picked.length+' file(s) received. '+combined.length+' file(s) now ready to submit.');
+ }
+ function handleFileSelection(rowId,event){
+  handlePickedFiles(rowId,event.currentTarget?.files||[]);
  }
  async function submitWork(row){
   const text=String(submissionText[row.id]||'').trim();
