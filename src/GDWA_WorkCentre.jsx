@@ -102,23 +102,30 @@ export default function GDWAWorkCentre({supabase,userId,isAdmin=false,applicatio
  }
  function handleFileSelection(rowId,event){
   const input=event.currentTarget;
-  const newlySelected=Array.from(input?.files||[]);
-  if(!newlySelected.length)return;
-  setSelectedFiles(prev=>{
-   const existing=prev[rowId]||[];
-   const combined=[...existing];
-   for(const file of newlySelected){
-    if(!combined.some(old=>old.name===file.name&&old.size===file.size&&old.lastModified===file.lastModified))combined.push(file);
-   }
-   if(combined.length>10){
-    setError('A submission can contain up to 10 files. Remove some files or submit the rest separately.');
-    return prev;
-   }
-   setError('');
-   setMessage(combined.length+' file(s) ready to upload. You can add more or submit when ready.');
-   return {...prev,[rowId]:combined};
-  });
-  // Reset the native chooser so the same file can be selected again if needed.
+  const picked=Array.from(input.files||[]);
+  if(!picked.length){
+   setMessage('Android returned no selected files. In the file picker, tap the image and then tap Open or Done to confirm selection.');
+   return;
+  }
+  const existing=selectedFiles[rowId]||[];
+  const combined=[...existing];
+  for(const file of picked){
+   if(!combined.some(old=>old.name===file.name&&old.size===file.size&&old.lastModified===file.lastModified))combined.push(file);
+  }
+  if(combined.length>10){
+   setError('A submission can contain up to 10 files. Remove some files before adding more.');
+   input.value='';
+   return;
+  }
+  const invalid=combined.find(file=>file.size>50*1024*1024);
+  if(invalid){
+   setError(invalid.name+' exceeds the 50 MB file limit.');
+   input.value='';
+   return;
+  }
+  setSelectedFiles(prev=>({...prev,[rowId]:combined}));
+  setError('');
+  setMessage(picked.length+' file(s) received from Android. '+combined.length+' file(s) now ready.');
   input.value='';
  }
  async function submitWork(row){
