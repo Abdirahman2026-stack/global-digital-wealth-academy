@@ -75,3 +75,27 @@
 .opportunity-description .opportunity-section-icon{display:inline-flex;flex:0 0 30px;width:30px;height:30px;align-items:center;justify-content:center;border:1px solid #eadfc9;border-radius:9px;background:#fffaf0;font-family:system-ui,sans-serif;font-size:17px;line-height:1}
 .opportunity-description .opportunity-section-heading span:last-child{display:inline-block}
 @media(max-width:600px){.opportunity-description .opportunity-section-heading{gap:8px;padding:9px 10px;margin:19px 0 10px}.opportunity-description .opportunity-section-icon{flex-basis:28px;width:28px;height:28px;font-size:16px}}
+
+
+/* Mobile header width safeguard: prevent a blank white strip beside the
+   navigation caused by inherited width/flex sizing on narrow viewports. */
+@media(max-width:850px){
+  html,body,#root,.app{width:100%;max-width:100%;min-width:0}
+  .app{overflow-x:hidden}
+  .app>header{
+    display:flex;
+    width:100%;
+    max-width:none;
+    min-width:0;
+    box-sizing:border-box;
+    flex-wrap:nowrap;
+    background:#091d35;
+  }
+  .app>header .brand{flex:0 1 auto;min-width:0}
+  .app>header .actions{flex:0 0 auto;margin-left:auto;white-space:nowrap}
+}
+@media(max-width:600px){
+  .app>header{padding-left:5%;padding-right:5%;gap:10px}
+  .app>header .brand{gap:8px}
+  .app>header .actions{gap:8px}
+}
