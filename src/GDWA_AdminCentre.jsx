@@ -23,6 +23,22 @@ function formatDate(value) {
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString();
 }
 
+function opportunityReviewState(row) {
+  if (row?.verification_status === 'rejected') return 'rejected';
+  if (row?.verification_status === 'expired') return 'expired';
+  if (row?.deadline) {
+    const raw = String(row.deadline);
+    const deadline = /^\\d{4}-\\d{2}-\\d{2}$/.test(raw) ? new Date(raw + 'T23:59:59') : new Date(raw);
+    if (!Number.isNaN(deadline.getTime()) && deadline.getTime() < Date.now()) return 'expired';
+  }
+  if (row?.verification_status === 'verified') {
+    const verifiedAt = row?.verified_at ? new Date(row.verified_at) : null;
+    if (!verifiedAt || Number.isNaN(verifiedAt.getTime()) || Date.now() - verifiedAt.getTime() > 30 * 24 * 60 * 60 * 1000) return 'recheck';
+    return 'verified';
+  }
+  return 'unverified';
+}
+
 function displayName(profile) {
   return profile?.full_name || profile?.name || profile?.display_name || 'GDWA member';
 }
@@ -513,7 +529,7 @@ export default function AdminCentre({ supabase }) {
                         <td>{row.category || '—'}<small>{row.country || '—'}</small></td>
                         <td>{formatDate(row.created_at)}</td>
                         <td><span className={`gdwa-status ${published ? 'live' : 'draft'}`}>{published ? 'Published' : 'Draft / Unpublished'}</span></td>
-                        <td><span className={`gdwa-status ${row.verification_status === 'verified' ? 'live' : 'draft'}`}>{row.verification_status === 'verified' ? 'Verified' : row.verification_status === 'expired' ? 'Expired' : row.verification_status === 'rejected' ? 'Rejected' : 'Unverified'}</span><small>{row.source_url ? 'Source supplied' : 'No source URL'}</small></td>
+                        <td><span className={`gdwa-status ${opportunityReviewState(row)==='verified'?'live':opportunityReviewState(row)==='expired'||opportunityReviewState(row)==='rejected'?'expired':'draft'}`}>{opportunityReviewState(row)==='verified'?'Verified':opportunityReviewState(row)==='expired'?'Expired / deadline passed':opportunityReviewState(row)==='recheck'?'Re-verification due':opportunityReviewState(row)==='rejected'?'Rejected':'Unverified'}</span><small>{row.source_url?'Source supplied':'No source URL'}{row.verified_at? ` · Checked ${formatDate(row.verified_at)}` : ''}</small></td>
                         <td><div className="gdwa-row-actions">
                           <button type="button" onClick={() => editOpportunity(row)}>Edit</button>
                           <button type="button" onClick={() => setOpportunityPublished(row, !published)} disabled={saving}>{published ? 'Unpublish' : 'Publish'}</button>
