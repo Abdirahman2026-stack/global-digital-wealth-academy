@@ -146,3 +146,5 @@
 .op-verification.verified{background:#e8f4ed;color:#17633a;border:1px solid #c6e4d1}
 .op-verification.unverified{background:#fff5df;color:#805400;border:1px solid #f0dcae}
 .gdwa-admin-form textarea{min-height:68px}
+
+.gdwa-status.expired{background:#fbeaea;color:#9b3030}
