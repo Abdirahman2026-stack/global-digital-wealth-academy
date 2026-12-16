@@ -61,6 +61,8 @@ export default function AdminCentre({ supabase }) {
   const [search, setSearch] = useState('');
   const [decisionNotes, setDecisionNotes] = useState({});
 
+  useEffect(() => { const timer = setInterval(() => setNotice((value) => value), 60000); return () => clearInterval(timer); }, []);
+
   const notifyError = (message) => {
     setError(message || 'The requested action could not be completed.');
     setNotice('');
