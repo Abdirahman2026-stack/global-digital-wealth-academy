@@ -28,7 +28,7 @@ function opportunityReviewState(row) {
   if (row?.verification_status === 'expired') return 'expired';
   if (row?.deadline) {
     const raw = String(row.deadline);
-    const deadline = /^\\d{4}-\\d{2}-\\d{2}$/.test(raw) ? new Date(raw + 'T23:59:59') : new Date(raw);
+    const deadline = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(raw + 'T23:59:59') : new Date(raw);
     if (!Number.isNaN(deadline.getTime()) && deadline.getTime() < Date.now()) return 'expired';
   }
   if (row?.verification_status === 'verified') {
