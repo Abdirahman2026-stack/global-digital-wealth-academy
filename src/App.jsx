@@ -104,6 +104,8 @@ export default function App(){
  const[academyProgress,setAcademyProgress]=useState({}),[academyCourse,setAcademyCourse]=useState(null),[academyLesson,setAcademyLesson]=useState(0),[academyAnswer,setAcademyAnswer]=useState(''),[academyCertificates,setAcademyCertificates]=useState([]),[academySyncStatus,setAcademySyncStatus]=useState('loading');
  const[verifyCode,setVerifyCode]=useState(''),[verifyResult,setVerifyResult]=useState(null),[verifyLoading,setVerifyLoading]=useState(false),[adminCertificates,setAdminCertificates]=useState([]),[adminCertLoading,setAdminCertLoading]=useState(false),[certBusy,setCertBusy]=useState('');
  const[selectedApplication,setSelectedApplication]=useState(null);
+ const [,refreshReviewStatus]=useState(0);
+ useEffect(()=>{const timer=setInterval(()=>refreshReviewStatus(value=>value+1),60000);return()=>clearInterval(timer)},[]);
  const admin=profile?.role==='admin';
  const academyStorageKey='gdwa-academy-progress-guest';
  function mapAcademyRows(rows){const mapped={};(rows||[]).forEach(row=>{mapped[row.course_id]={completed:row.completed_lessons||[],quizPassed:!!row.quiz_passed,completedAt:row.completed_at||null}});setAcademyProgress(mapped);}
