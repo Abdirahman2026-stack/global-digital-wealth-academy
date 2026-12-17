@@ -89,7 +89,8 @@ export default function GDWAOpportunityVerificationDesk({ supabase }) {
       (row.next_review_at && new Date(row.next_review_at).getTime() <= Date.now())
     )).length,
     published: opportunities.filter((row) => row.is_published && !row.archived_at).length,
-    inaccessible: opportunities.filter((row) => row.provider_status === 'inaccessible' || row.provider_status === 'conflicting').length,
+    // Count only active records; archived records must not inflate the live quality-control metric.
+    inaccessible: opportunities.filter((row) => !row.archived_at && (row.provider_status === 'inaccessible' || row.provider_status === 'conflicting')).length,
   }), [opportunities]);
 
   function openReview(row) {
@@ -147,9 +148,6 @@ export default function GDWAOpportunityVerificationDesk({ supabase }) {
     } finally {
       setSaving(false);
     }
-    setNotice('Verification review saved and recorded in the audit history.');
-    setSelected(null);
-    await load();
   }
 
   return (
