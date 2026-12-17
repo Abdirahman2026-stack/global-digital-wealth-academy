@@ -197,3 +197,44 @@
 .gdwa-source-confirm{display:flex;align-items:flex-start;gap:9px;padding:11px 12px;border:1px solid rgba(194,151,62,.42);border-radius:9px;background:rgba(194,151,62,.07);font-size:12px;line-height:1.5;color:#344256}
 .gdwa-source-confirm input{width:16px;height:16px;flex:0 0 16px;margin:1px 0 0;accent-color:#b78a31}
 .gdwa-source-confirm span{display:block}
+
+
+/* GDWA Opportunity Verification Desk */
+.gdwa-verification-desk{margin:22px 0;padding:20px;border:1px solid #e1e6ec;background:#fbfcfd;color:#17283d}
+.gdwa-verification-intro{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.gdwa-verification-intro h3{margin:7px 0;color:#10243b;font:800 20px Manrope,sans-serif}
+.gdwa-verification-intro p{max-width:720px;margin:0;color:#68788c;font-size:12px;line-height:1.6}
+.gdwa-verification-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:18px 0}
+.gdwa-verification-stats>div{padding:13px;background:#fff;border:1px solid #e5e9ee}
+.gdwa-verification-stats strong{display:block;color:#10243b;font:800 22px Manrope,sans-serif}
+.gdwa-verification-stats span{display:block;margin-top:4px;color:#68788c;font-size:10px}
+.gdwa-verification-layout{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(260px,1fr);gap:16px;align-items:start;margin-top:16px}
+.gdwa-verification-list{display:grid;gap:10px;min-width:0}
+.gdwa-verification-card{padding:14px;background:#fff;border:1px solid #e4e9ef;min-width:0}
+.gdwa-verification-card-head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start}
+.gdwa-verification-card-head strong{display:block;color:#17283d;font-size:13px;line-height:1.45}
+.gdwa-verification-card-head small,.gdwa-verification-card>small{display:block;margin-top:5px;color:#738196;font-size:10px;overflow-wrap:anywhere}
+.gdwa-verification-card>p{margin:10px 0 0;color:#596779;font-size:11px}
+.gdwa-verification-pill{flex:0 0 auto;padding:5px 8px;border-radius:6px;font-size:10px;font-weight:800;text-transform:capitalize}
+.gdwa-verification-pill.good{background:#e8f4ed;color:#17633a}
+.gdwa-verification-pill.warn{background:#fff2dd;color:#805400}
+.gdwa-verification-links{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.gdwa-verification-links a,.gdwa-verification-history a{color:#956e31;font-size:11px;font-weight:800;text-decoration:none}
+.gdwa-verification-links button{padding:8px 10px;border:1px solid #dce2e9;background:#f8f1e4;color:#17283d;font-size:11px;font-weight:800}
+.gdwa-verification-history{padding:14px;background:#fff;border:1px solid #e4e9ef;max-height:780px;overflow:auto}
+.gdwa-verification-history h4{margin:0 0 10px;color:#10243b;font:800 14px Manrope,sans-serif}
+.gdwa-verification-history article{padding:11px 0;border-top:1px solid #edf0f3}
+.gdwa-verification-history article strong,.gdwa-verification-history article small{display:block;overflow-wrap:anywhere}
+.gdwa-verification-history article strong{font-size:11px;color:#17283d}
+.gdwa-verification-history article small{margin-top:4px;color:#738196;font-size:9px}
+.gdwa-verification-history article p{margin:7px 0;color:#596779;font-size:10px;line-height:1.5}
+.gdwa-verification-history>p{font-size:11px;color:#68788c}
+.gdwa-verification-modal-backdrop{position:fixed;z-index:10000;inset:0;display:flex;align-items:center;justify-content:center;padding:18px;background:rgba(5,17,31,.68);overflow:auto}
+.gdwa-verification-modal{width:min(620px,100%);max-height:min(92vh,900px);overflow:auto;padding:22px;background:#fff;border-radius:12px;box-shadow:0 20px 70px rgba(0,0,0,.28);display:grid;gap:13px}
+.gdwa-verification-modal-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.gdwa-verification-modal-head h4{margin:6px 0 0;color:#10243b;font:800 18px Manrope,sans-serif}
+.gdwa-verification-modal>label:not(.gdwa-source-confirm){display:grid;gap:6px;color:#344256;font-size:12px;font-weight:700}
+.gdwa-verification-modal input:not([type=checkbox]),.gdwa-verification-modal select,.gdwa-verification-modal textarea{width:100%;padding:10px;border:1px solid #dce2e9;border-radius:6px;background:#fff;color:#17283d;font:inherit}
+.gdwa-verification-modal textarea{resize:vertical}
+@media(max-width:760px){.gdwa-verification-layout{grid-template-columns:1fr}.gdwa-verification-history{max-height:420px}.gdwa-verification-intro{display:block}.gdwa-verification-intro>button{margin-top:12px}}
+@media(max-width:600px){.gdwa-verification-desk{padding:13px}.gdwa-verification-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.gdwa-verification-card-head{display:block}.gdwa-verification-pill{display:inline-block;margin-top:8px}.gdwa-verification-modal{padding:16px}}
