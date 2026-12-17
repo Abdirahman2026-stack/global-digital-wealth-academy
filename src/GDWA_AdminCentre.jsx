@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import GDWAOpportunityVerificationDesk from './GDWA_OpportunityVerificationDesk.jsx';
 
 const APPLICATION_STATUSES = ['submitted', 'reviewing', 'approved', 'rejected'];
 
@@ -523,6 +524,7 @@ export default function AdminCentre({ supabase }) {
       <div className="gdwa-admin-tabs" role="tablist" aria-label="Administration sections">
         {[
           ['opportunities', 'Opportunities'],
+          ['verification', 'Verification Desk'],
           ['applications', 'Applications'],
           ['members', 'Members'],
         ].map(([key, label]) => (
@@ -806,6 +808,8 @@ export default function AdminCentre({ supabase }) {
           </div>
         ) : <p className="gdwa-admin-notice">No member profiles match this search.</p>
       )}
+
+      {activeTab === 'verification' && <GDWAOpportunityVerificationDesk supabase={supabase} />}
 
       <p className="gdwa-admin-footnote">
         Administrative actions are subject to Supabase row-level security and the permissions assigned to your administrator account.
