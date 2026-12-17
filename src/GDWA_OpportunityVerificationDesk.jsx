@@ -110,16 +110,6 @@ export default function GDWAOpportunityVerificationDesk({ supabase }) {
   async function saveReview(event) {
     event.preventDefault();
     if (!selected || !supabase) return;
-    if (draft.verification_status === 'verified' && draft.provider_status !== 'accepting') {
-      setError('A listing can only be marked verified as currently accepting when the provider source confirms applications are open.');
-      return;
-    }
-    if (draft.provider_status === 'closed' || draft.provider_status === 'withdrawn') {
-      if (draft.verification_status === 'verified') {
-        setError('A closed or withdrawn listing cannot be marked as verified and accepting.');
-        return;
-      }
-    }
     if (draft.evidence_url && !/^https:\/\//i.test(draft.evidence_url.trim())) {
       setError('Evidence URL must use HTTPS.');
       return;
@@ -133,21 +123,29 @@ export default function GDWAOpportunityVerificationDesk({ supabase }) {
       : draft.verification_status === 'rejected' ? 'suspended'
       : 'reviewed';
     const nextReview = draft.next_review_at ? new Date(draft.next_review_at).toISOString() : null;
-    const { error: saveError } = await supabase.rpc('record_opportunity_verification_review', {
-      p_opportunity_id: selected.id,
-      p_verification_status: draft.verification_status,
-      p_provider_status: draft.provider_status,
-      p_deadline_timezone: draft.deadline_timezone.trim() || null,
-      p_next_review_at: nextReview,
-      p_evidence_url: draft.evidence_url.trim() || null,
-      p_evidence_note: draft.evidence_note.trim(),
-      p_action: action,
-      p_unpublish: draft.unpublish || draft.provider_status === 'closed' || draft.provider_status === 'withdrawn' || draft.verification_status === 'rejected' || draft.verification_status === 'expired',
-    });
-    setSaving(false);
-    if (saveError) {
-      setError(saveError.message || 'Could not save this review. The database migration may not yet be applied.');
-      return;
+    try {
+      const { error: saveError } = await supabase.rpc('record_opportunity_verification_review', {
+        p_opportunity_id: selected.id,
+        p_verification_status: draft.verification_status,
+        p_provider_status: draft.provider_status,
+        p_deadline_timezone: draft.deadline_timezone.trim() || null,
+        p_next_review_at: nextReview,
+        p_evidence_url: draft.evidence_url.trim() || null,
+        p_evidence_note: draft.evidence_note.trim(),
+        p_action: action,
+        p_unpublish: draft.unpublish || draft.provider_status === 'closed' || draft.provider_status === 'withdrawn' || draft.verification_status === 'rejected' || draft.verification_status === 'expired',
+      });
+      if (saveError) {
+        setError(saveError.message || 'Could not save this review. Please check administrator permissions and try again.');
+        return;
+      }
+      setNotice('Verification review saved and recorded in the audit history.');
+      setSelected(null);
+      await load();
+    } catch (saveException) {
+      setError(saveException?.message || 'The save request could not be completed. Check your connection and try again.');
+    } finally {
+      setSaving(false);
     }
     setNotice('Verification review saved and recorded in the audit history.');
     setSelected(null);
@@ -227,9 +225,10 @@ export default function GDWAOpportunityVerificationDesk({ supabase }) {
         <div className="gdwa-verification-modal-backdrop" role="presentation" onClick={(event) => { if (event.target === event.currentTarget && !saving) setSelected(null); }}>
           <form className="gdwa-verification-modal" onSubmit={saveReview}>
             <div className="gdwa-verification-modal-head">
-              <div><div className="eyebrow dark">ADMINISTRATOR REVIEW</div><h4>{selected.title}</h4></div>
+              <div><div className="eyebrow dark">ADMINISTRATOR REVIEW</div><h4>{selected.title}</h4><small>“Verified” means GDWA reviewed the source; provider availability is recorded separately below.</small></div>
               <button type="button" className="gdwa-admin-textbtn" onClick={() => setSelected(null)} disabled={saving}>Close</button>
             </div>
+            {error && <div className="gdwa-admin-notice" role="alert">{error}</div>}
             <label>GDWA verification status
               <select value={draft.verification_status} onChange={(event) => setDraft({ ...draft, verification_status: event.target.value })}>
                 <option value="verified">Verified</option>
