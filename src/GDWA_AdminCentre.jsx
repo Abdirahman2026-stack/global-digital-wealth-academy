@@ -1,0 +1,815 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+
+const APPLICATION_STATUSES = ['submitted', 'reviewing', 'approved', 'rejected'];
+
+const EMPTY_FORM = {
+  title: '',
+  company: '',
+  category: '',
+  country: 'Worldwide',
+  description: '',
+  application_url: '',
+  deadline: '',
+  verification_status: 'unverified',
+  source_url: '',
+  eligibility_notes: '',
+  fee_notes: '',
+  verification_notes: '',
+};
+
+function formatDate(value) {
+  if (!value) return '—';
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleDateString();
+}
+
+function isSecureHttpUrl(value) {
+  if (!value) return false;
+  try {
+    const parsed = new URL(String(value).trim());
+    return parsed.protocol === 'https:' && Boolean(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function opportunityReviewState(row) {
+  if (row?.verification_status === 'rejected') return 'rejected';
+  if (row?.verification_status === 'expired') return 'expired';
+  if (row?.deadline) {
+    const raw = String(row.deadline);
+    const deadline = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(raw + 'T23:59:59') : new Date(raw);
+    if (!Number.isNaN(deadline.getTime()) && deadline.getTime() < Date.now()) return 'expired';
+  }
+  if (row?.verification_status === 'verified') {
+    const verifiedAt = row?.verified_at ? new Date(row.verified_at) : null;
+    if (!verifiedAt || Number.isNaN(verifiedAt.getTime()) || Date.now() - verifiedAt.getTime() > 30 * 24 * 60 * 60 * 1000) return 'recheck';
+    return 'verified';
+  }
+  return 'unverified';
+}
+
+function opportunityReviewReason(row) {
+  const state = opportunityReviewState(row);
+  if (state === 'expired') return { priority: 0, label: 'Expired or deadline passed', detail: 'Confirm the provider status, then close or update the listing.' };
+  if (state === 'rejected') return { priority: 0, label: 'Rejected / unsafe', detail: 'Keep unpublished while the concern is unresolved.' };
+  if (state === 'recheck') return { priority: 1, label: '30-day verification review due', detail: 'Revisit the official provider source and refresh the check date.' };
+  if (!row?.source_url) return { priority: 2, label: 'Official source URL missing', detail: 'Add a credible provider source before treating this listing as verified.' };
+  if (state === 'unverified') return { priority: 3, label: 'Not yet verified', detail: 'Review eligibility, fees, provider identity and application route.' };
+  return null;
+}
+
+function opportunityClosingSoon(row) {
+  if (!row?.deadline || opportunityReviewState(row) !== 'verified') return null;
+  const raw = String(row.deadline);
+  const parsed = /^\\d{4}-\\d{2}-\\d{2}$/.test(raw)
+    ? new Date(Number(raw.slice(0, 4)), Number(raw.slice(5, 7)) - 1, Number(raw.slice(8, 10)))
+    : new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return null;
+  const deadlineDay = new Date(parsed.getFullYear(), parsed.getMonth(), parsed.getDate());
+  const today = new Date();
+  const todayDay = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const daysLeft = Math.round((deadlineDay.getTime() - todayDay.getTime()) / 86400000);
+  if (daysLeft < 0 || daysLeft > 7) return null;
+  if (daysLeft <= 1) return { daysLeft, label: daysLeft === 0 ? 'Closes today' : '1 day left', priority: 0 };
+  if (daysLeft <= 3) return { daysLeft, label: 'Closing within 3 days', priority: 1 };
+  return { daysLeft, label: 'Closing within 7 days', priority: 2 };
+}
+
+function displayName(profile) {
+  return profile?.full_name || profile?.name || profile?.display_name || 'GDWA member';
+}
+
+function statusLabel(value) {
+  return String(value || 'submitted').replaceAll('_', ' ');
+}
+
+export default function AdminCentre({ supabase }) {
+  const [activeTab, setActiveTab] = useState('opportunities');
+  const [opportunities, setOpportunities] = useState([]);
+  const [applications, setApplications] = useState([]);
+  const [members, setMembers] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const [editingId, setEditingId] = useState(null);
+  const [form, setForm] = useState(EMPTY_FORM);
+  const [sourceReviewConfirmed, setSourceReviewConfirmed] = useState(false);
+  const [search, setSearch] = useState('');
+  const [decisionNotes, setDecisionNotes] = useState({});
+  const [, refreshReviewStatus] = useState(0);
+
+  useEffect(() => { const timer = setInterval(() => refreshReviewStatus((value) => value + 1), 60000); return () => clearInterval(timer); }, []);
+
+  const notifyError = (message) => {
+    setError(message || 'The requested action could not be completed.');
+    setNotice('');
+  };
+
+  const notifySuccess = (message) => {
+    setNotice(message);
+    setError('');
+  };
+
+  const loadOpportunities = useCallback(async () => {
+    if (!supabase) return;
+    const { data, error: requestError } = await supabase
+      .from('opportunities')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(200);
+
+    if (requestError) throw requestError;
+    setOpportunities(data || []);
+  }, [supabase]);
+
+  const loadApplications = useCallback(async () => {
+    if (!supabase) return;
+
+    const { data, error: requestError } = await supabase
+      .from('opportunity_applications')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(500);
+
+    if (requestError) throw requestError;
+
+    const applicationRows = data || [];
+    const userIds = [...new Set(applicationRows.map((row) => row.user_id).filter(Boolean))];
+    const opportunityIds = [...new Set(applicationRows.map((row) => row.opportunity_id).filter(Boolean))];
+
+    let profileRows = [];
+    let opportunityRows = [];
+
+    if (userIds.length) {
+      const { data: profiles, error: profileError } = await supabase
+        .from('profiles')
+        .select('*')
+        .in('id', userIds);
+
+      if (profileError) throw profileError;
+      profileRows = profiles || [];
+    }
+
+    if (opportunityIds.length) {
+      const { data: listings, error: listingError } = await supabase
+        .from('opportunities')
+        .select('id,title,category')
+        .in('id', opportunityIds);
+
+      if (listingError) throw listingError;
+      opportunityRows = listings || [];
+    }
+
+    const profileMap = new Map(profileRows.map((row) => [row.id, row]));
+    const opportunityMap = new Map(opportunityRows.map((row) => [row.id, row]));
+
+    setApplications(applicationRows.map((row) => ({
+      ...row,
+      member_profile: profileMap.get(row.user_id) || null,
+      opportunity: opportunityMap.get(row.opportunity_id) || null,
+    })));
+  }, [supabase]);
+
+  const loadMembers = useCallback(async () => {
+    if (!supabase) return;
+    const { data, error: requestError } = await supabase
+      .from('profiles')
+      .select('*')
+      .order('created_at', { ascending: false })
+      .limit(500);
+
+    if (requestError) throw requestError;
+    setMembers(data || []);
+  }, [supabase]);
+
+  const refreshActiveTab = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      if (activeTab === 'opportunities') await loadOpportunities();
+      if (activeTab === 'applications') await loadApplications();
+      if (activeTab === 'members') await loadMembers();
+    } catch (requestError) {
+      notifyError(requestError.message);
+    } finally {
+      setLoading(false);
+    }
+  }, [activeTab, loadApplications, loadMembers, loadOpportunities]);
+
+  useEffect(() => {
+    refreshActiveTab();
+  }, [refreshActiveTab]);
+
+  function resetForm() {
+    setForm(EMPTY_FORM);
+    setEditingId(null);
+    setSourceReviewConfirmed(false);
+  }
+
+  function editOpportunity(row) {
+    setEditingId(row.id);
+    setSourceReviewConfirmed(false);
+    setForm({
+      title: row.title || '',
+      company: row.company || '',
+      category: row.category || '',
+      country: row.country || 'Worldwide',
+      description: row.description || '',
+      application_url: row.application_url || row.apply_url || row.url || '',
+      deadline: row.deadline ? String(row.deadline).slice(0, 10) : '',
+      verification_status: row.verification_status || 'unverified',
+      source_url: row.source_url || '',
+      eligibility_notes: row.eligibility_notes || '',
+      fee_notes: row.fee_notes || '',
+      verification_notes: row.verification_notes || '',
+    });
+    setNotice('');
+    setError('');
+    window.scrollTo({ top: document.querySelector('.gdwa-admin')?.offsetTop || 0, behavior: 'smooth' });
+  }
+
+  async function saveOpportunity(event) {
+    event.preventDefault();
+    if (!supabase) return notifyError('The Supabase connection is not available.');
+    if (!form.title.trim() || !form.description.trim()) {
+      return notifyError('Please enter an opportunity title and description.');
+    }
+
+    const sourceUrl = form.source_url.trim();
+    const applicationUrl = form.application_url.trim();
+    const existingListing = editingId ? opportunities.find((row) => row.id === editingId) : null;
+    const existingIsPublished = existingListing?.is_published === true || existingListing?.status === 'published';
+
+    if (form.verification_status === 'verified' && !sourceUrl) {
+      return notifyError('Add the official provider source URL before marking this listing as verified.');
+    }
+    const sourceDetailsChanged = Boolean(existingListing) && (
+      (existingListing.source_url || '') !== sourceUrl
+      || (existingListing.application_url || '') !== applicationUrl
+    );
+    const needsFreshSourceReview = form.verification_status === 'verified'
+      && (!existingListing || existingListing.verification_status !== 'verified' || sourceDetailsChanged);
+    if (needsFreshSourceReview && !sourceReviewConfirmed) {
+      return notifyError('Confirm that you have opened and checked the official provider source before marking this listing as verified.');
+    }
+    if (sourceUrl && !isSecureHttpUrl(sourceUrl)) {
+      return notifyError('The official source URL must be a valid HTTPS link.');
+    }
+    if (applicationUrl && !isSecureHttpUrl(applicationUrl)) {
+      return notifyError('The application URL must be a valid HTTPS link.');
+    }
+    if (existingIsPublished && (!sourceUrl || !applicationUrl)) {
+      return notifyError('This published listing must retain both its official source link and application link.');
+    }
+
+    setSaving(true);
+    setNotice('');
+    setError('');
+
+    const payload = {
+      title: form.title.trim(),
+      company: form.company.trim() || null,
+      category: form.category.trim() || null,
+      country: form.country.trim() || null,
+      description: form.description.trim(),
+      application_url: form.application_url.trim() || null,
+      deadline: form.deadline || null,
+      verification_status: form.verification_status || 'unverified',
+      source_url: form.source_url.trim() || null,
+      eligibility_notes: form.eligibility_notes.trim() || null,
+      fee_notes: form.fee_notes.trim() || null,
+      verification_notes: form.verification_notes.trim() || null,
+      verified_at: form.verification_status !== 'verified'
+        ? null
+        : needsFreshSourceReview
+          ? new Date().toISOString()
+          : existingListing?.verified_at || null,
+    };
+
+    try {
+      let request;
+      if (editingId) {
+        request = await supabase.from('opportunities').update(payload).eq('id', editingId);
+      } else {
+        request = await supabase.from('opportunities').insert(payload);
+      }
+
+      if (request.error) throw request.error;
+      resetForm();
+      notifySuccess(editingId ? 'Opportunity details updated.' : 'Opportunity created successfully.');
+      await loadOpportunities();
+    } catch (requestError) {
+      notifyError(requestError.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function setOpportunityPublished(row, published) {
+    if (!supabase) return;
+    if (published && (!isSecureHttpUrl(row.source_url) || !isSecureHttpUrl(row.application_url))) {
+      return notifyError('Before publishing, add valid HTTPS links for both the official source and the application page.');
+    }
+    setSaving(true);
+    setError('');
+    setNotice('');
+
+    try {
+      // The GDWA opportunity register uses the is_published flag for publication.
+      const { error: requestError } = await supabase
+        .from('opportunities')
+        .update({ is_published: published })
+        .eq('id', row.id);
+
+      if (requestError) throw requestError;
+      notifySuccess(published ? 'Opportunity published.' : 'Opportunity moved to draft.');
+      await loadOpportunities();
+    } catch (requestError) {
+      notifyError(requestError.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function deleteOpportunity(row) {
+    const confirmed = window.confirm(`Delete "${row.title || 'this opportunity'}"? This cannot be undone.`);
+    if (!confirmed) return;
+
+    setSaving(true);
+    setError('');
+    setNotice('');
+
+    try {
+      const { error: requestError } = await supabase
+        .from('opportunities')
+        .delete()
+        .eq('id', row.id);
+
+      if (requestError) throw requestError;
+      notifySuccess('Opportunity deleted.');
+      await loadOpportunities();
+      if (editingId === row.id) resetForm();
+    } catch (requestError) {
+      notifyError(requestError.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function updateApplicationStatus(application, nextStatus) {
+    if (!APPLICATION_STATUSES.includes(nextStatus) || nextStatus === (application.status || 'submitted')) return;
+
+    const note = String(decisionNotes[application.id] ?? application.decision_notes ?? '').trim();
+    const isFinalDecision = nextStatus === 'approved' || nextStatus === 'rejected';
+    if (isFinalDecision && !note) {
+      notifyError('Add a clear message to the applicant before approving or rejecting this application.');
+      return;
+    }
+
+    setSaving(true);
+    setError('');
+    setNotice('');
+
+    try {
+      const now = new Date().toISOString();
+      const updatePayload = { status: nextStatus };
+      if (nextStatus === 'reviewing') {
+        updatePayload.reviewed_at = application.reviewed_at || now;
+        updatePayload.decision_at = null;
+      } else if (isFinalDecision) {
+        updatePayload.reviewed_at = application.reviewed_at || now;
+        updatePayload.decision_at = now;
+        updatePayload.decision_notes = note;
+      } else {
+        updatePayload.reviewed_at = null;
+        updatePayload.decision_at = null;
+      }
+
+      const { data: updatedApplication, error: requestError } = await supabase
+        .from('opportunity_applications')
+        .update(updatePayload)
+        .eq('id', application.id)
+        .select('id,status,reviewed_at,decision_at,decision_notes')
+        .maybeSingle();
+
+      if (requestError) throw requestError;
+      if (!updatedApplication) {
+        throw new Error('The application status was not changed. Please check the administrator permissions for opportunity_applications.');
+      }
+      if (isFinalDecision) {
+        setDecisionNotes((previous) => ({ ...previous, [application.id]: updatedApplication.decision_notes || '' }));
+      }
+      notifySuccess(`Application marked as ${statusLabel(updatedApplication.status)}.`);
+      await loadApplications();
+    } catch (requestError) {
+      notifyError(requestError.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function saveDecisionNote(application) {
+    if (!supabase) return;
+    setSaving(true);
+    setError('');
+    setNotice('');
+    const note = String(decisionNotes[application.id] ?? application.decision_notes ?? '').trim();
+    try {
+      const { data: updatedApplication, error: requestError } = await supabase
+        .from('opportunity_applications')
+        .update({ decision_notes: note || null })
+        .eq('id', application.id)
+        .select('id,decision_notes')
+        .maybeSingle();
+      if (requestError) throw requestError;
+      if (!updatedApplication) {
+        throw new Error('The review-team message was not saved. Supabase returned no updated application. Check the administrator UPDATE policy and column permissions for decision_notes.');
+      }
+      setDecisionNotes((previous) => ({ ...previous, [application.id]: updatedApplication.decision_notes ?? '' }));
+      notifySuccess('Review-team message saved for this applicant.');
+      await loadApplications();
+    } catch (requestError) {
+      notifyError(requestError.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const filteredOpportunities = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (!term) return opportunities;
+    return opportunities.filter((row) =>
+      [row.title, row.company, row.category, row.country, row.description, row.deadline]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(term)
+    );
+  }, [opportunities, search]);
+
+  const filteredApplications = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (!term) return applications;
+    return applications.filter((row) =>
+      [
+        row.opportunity?.title,
+        displayName(row.member_profile),
+        row.member_profile?.email,
+        row.application_message,
+        row.status,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(term)
+    );
+  }, [applications, search]);
+
+  const filteredMembers = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    if (!term) return members;
+    return members.filter((row) =>
+      [displayName(row), row.email, row.role, row.id]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase()
+        .includes(term)
+    );
+  }, [members, search]);
+
+  const publishedCount = opportunities.filter((row) => row.is_published === true || row.status === 'published').length;
+  const pendingCount = applications.filter((row) => (row.status || 'submitted') === 'submitted').length;
+  const opportunityReviewQueue = useMemo(() => opportunities
+    .map((row) => ({ row, review: opportunityReviewReason(row) }))
+    .filter((item) => item.review)
+    .sort((left, right) => left.review.priority - right.review.priority
+      || new Date(left.row.deadline || left.row.created_at || 0) - new Date(right.row.deadline || right.row.created_at || 0)),
+  [opportunities]);
+  const reviewQueueCounts = {
+    urgent: opportunityReviewQueue.filter((item) => item.review.priority === 0).length,
+    recheck: opportunityReviewQueue.filter((item) => item.review.priority === 1).length,
+    source: opportunityReviewQueue.filter((item) => item.review.priority === 2).length,
+    unverified: opportunityReviewQueue.filter((item) => item.review.priority === 3).length,
+  };
+  const closingSoonItems = useMemo(() => opportunities
+    .filter((row) => row.is_published === true || row.status === 'published')
+    .map((row) => ({ row, closing: opportunityClosingSoon(row) }))
+    .filter((item) => item.closing)
+    .sort((left, right) => left.closing.daysLeft - right.closing.daysLeft),
+  [opportunities]);
+
+  if (!supabase) {
+    return (
+      <section className="gdwa-admin">
+        <h2>Owner &amp; Admin <em>Centre</em></h2>
+        <p className="gdwa-admin-notice">The platform database connection is not configured.</p>
+      </section>
+    );
+  }
+
+  return (
+    <section className="gdwa-admin">
+      <div className="gdwa-admin-heading">
+        <div>
+          <div className="eyebrow dark">GDWA PLATFORM MANAGEMENT</div>
+          <h2>Owner &amp; Admin <em>Centre</em></h2>
+          <p>Manage opportunity listings, review applications and monitor registered member profiles.</p>
+        </div>
+        <span className="gdwa-admin-role">ADMINISTRATOR ACCESS</span>
+      </div>
+
+      <div className="gdwa-admin-tabs" role="tablist" aria-label="Administration sections">
+        {[
+          ['opportunities', 'Opportunities'],
+          ['applications', 'Applications'],
+          ['members', 'Members'],
+        ].map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === key}
+            className={activeTab === key ? 'selected' : ''}
+            onClick={() => { setActiveTab(key); setSearch(''); setNotice(''); setError(''); }}
+          >
+            {label}
+            {key === 'applications' && pendingCount > 0 ? ` (${pendingCount})` : ''}
+          </button>
+        ))}
+      </div>
+
+      {notice && <div className="gdwa-admin-notice" role="status">{notice}</div>}
+      {error && <div className="gdwa-admin-notice" role="alert">{error}</div>}
+
+      <div className="gdwa-admin-list-head">
+        <div>
+          <h3>
+            {activeTab === 'opportunities' && 'Opportunity register'}
+            {activeTab === 'applications' && 'Application review'}
+            {activeTab === 'members' && 'Member register'}
+          </h3>
+          <p className="gdwa-admin-footnote">
+            {activeTab === 'opportunities' && `${opportunities.length} listings · ${publishedCount} marked as published`}
+            {activeTab === 'applications' && `${applications.length} applications · ${pendingCount} awaiting review`}
+            {activeTab === 'members' && `${members.length} member profiles`}
+          </p>
+        </div>
+        <div className="gdwa-admin-actions">
+          <button type="button" className="gdwa-admin-secondary" onClick={refreshActiveTab} disabled={loading || saving}>
+            {loading ? 'Refreshing…' : 'Refresh'}
+          </button>
+        </div>
+      </div>
+
+      <label className="gdwa-admin-search">
+        Search this register
+        <input
+          type="search"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+          placeholder={`Search ${activeTab}…`}
+        />
+      </label>
+
+      {activeTab === 'opportunities' && (
+        <section className="gdwa-review-queue" aria-labelledby="gdwa-review-queue-title">
+          <div className="gdwa-review-queue-heading">
+            <div>
+              <div className="eyebrow dark">LISTING QUALITY CONTROL</div>
+              <h3 id="gdwa-review-queue-title">Opportunity review queue</h3>
+              <p>Items are ordered by urgency. Review the official provider source before changing a listing's status.</p>
+            </div>
+            <span className="gdwa-review-total">{opportunityReviewQueue.length} need attention</span>
+          </div>
+          <div className="gdwa-review-summary">
+            <div><strong>{reviewQueueCounts.urgent}</strong><span>Urgent / closed</span></div>
+            <div><strong>{reviewQueueCounts.recheck}</strong><span>Re-check due</span></div>
+            <div><strong>{reviewQueueCounts.source}</strong><span>Missing source</span></div>
+            <div><strong>{reviewQueueCounts.unverified}</strong><span>Unverified</span></div>
+            <div><strong>{closingSoonItems.length}</strong><span>Closing soon (7 days)</span></div>
+          </div>
+          {opportunityReviewQueue.length ? (
+            <div className="gdwa-review-items">
+              {opportunityReviewQueue.map(({ row, review }) => (
+                <article className="gdwa-review-item" key={row.id}>
+                  <div className="gdwa-review-item-main">
+                    <span className={`gdwa-review-priority priority-${review.priority}`}>{review.label}</span>
+                    <strong>{row.title || 'Untitled opportunity'}</strong>
+                    <small>{row.company || 'Provider not specified'} · {row.category || 'Uncategorised'} · {row.country || 'Location not specified'}</small>
+                    <p>{review.detail}</p>
+                    <small>{row.deadline ? `Deadline: ${formatDate(row.deadline)}` : 'No deadline recorded'}{row.verified_at ? ` · Last checked: ${formatDate(row.verified_at)}` : ''}</small>
+                  </div>
+                  <div className="gdwa-review-item-actions">
+                    {row.source_url && <a href={row.source_url} target="_blank" rel="noreferrer">Open source ↗</a>}
+                    <button type="button" onClick={() => editOpportunity(row)}>Review listing</button>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : <p className="gdwa-review-clear">All current opportunity records meet the basic review checks. Continue monitoring provider deadlines.</p>}
+          <div className="gdwa-closing-soon">
+            <div className="gdwa-closing-soon-heading">
+              <strong>Closing soon</strong>
+              <span>{closingSoonItems.length} published {closingSoonItems.length === 1 ? 'listing' : 'listings'} · next 7 days</span>
+            </div>
+            {closingSoonItems.length ? (
+              <div className="gdwa-review-items">
+                {closingSoonItems.map(({ row, closing }) => (
+                  <article className="gdwa-review-item" key={row.id}>
+                    <div className="gdwa-review-item-main">
+                      <span className={`gdwa-review-priority closing-priority-${closing.priority}`}>{closing.label}</span>
+                      <strong>{row.title || 'Untitled opportunity'}</strong>
+                      <small>{row.company || 'Provider not specified'} · Deadline: {formatDate(row.deadline)}</small>
+                    </div>
+                    <div className="gdwa-review-item-actions">
+                      {row.source_url && <a href={row.source_url} target="_blank" rel="noreferrer">Open source ↗</a>}
+                      <button type="button" onClick={() => editOpportunity(row)}>Review listing</button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : <p className="gdwa-review-clear">No verified published opportunities are due to close within the next 7 days.</p>}
+          </div>
+          <p className="gdwa-admin-footnote">This queue is generated from saved listing fields and deadlines. It does not contact providers or confirm live availability automatically. Closing-soon warnings are calculated from the recorded deadline and do not independently confirm that a provider is still accepting applications.</p>
+        </section>
+      )}
+
+      {activeTab === 'opportunities' && (
+        <>
+          <form className="gdwa-admin-form" onSubmit={saveOpportunity}>
+            <div className="gdwa-admin-form-title">
+              <div>
+                <div className="eyebrow dark">{editingId ? 'EDIT LISTING' : 'NEW LISTING'}</div>
+                <h3>{editingId ? 'Update opportunity' : 'Create an opportunity'}</h3>
+              </div>
+              {editingId && <button type="button" className="gdwa-admin-textbtn" onClick={resetForm}>Cancel edit</button>}
+            </div>
+
+            <div className="gdwa-admin-fields">
+              <label>Opportunity title *
+                <input required value={form.title} onChange={(event) => setForm({ ...form, title: event.target.value })} placeholder="e.g. Remote freelance opportunity" />
+              </label>
+              <label>Company / provider
+                <input value={form.company} onChange={(event) => setForm({ ...form, company: event.target.value })} placeholder="Provider name" />
+              </label>
+              <label>Category
+                <input value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} placeholder="e.g. Freelancing & Remote Work" />
+              </label>
+              <label>Country / location
+                <input value={form.country} onChange={(event) => setForm({ ...form, country: event.target.value })} placeholder="Worldwide" />
+              </label>
+              <label>External application URL
+                <input type="url" value={form.application_url} onChange={(event) => setForm({ ...form, application_url: event.target.value })} placeholder="https://…" />
+                <small className="gdwa-field-hint">Use the direct provider application page. HTTPS links only.</small>
+              </label>
+              <label>Application deadline
+                <input type="date" value={form.deadline} onChange={(event) => setForm({ ...form, deadline: event.target.value })} />
+              </label>
+              <label>Official source / provider page
+                <input type="url" value={form.source_url} onChange={(event) => setForm({ ...form, source_url: event.target.value })} placeholder="https://official-provider.example/opportunity" />
+                <small className="gdwa-field-hint">Required for verified listings. Use the employer or programme's official page.</small>
+              </label>
+              <label>Verification status
+                <select value={form.verification_status} onChange={(event) => setForm({ ...form, verification_status: event.target.value })}>
+                  <option value="unverified">Not yet verified</option>
+                  <option value="verified">Verified by GDWA</option>
+                  <option value="expired">Expired / closed</option>
+                  <option value="rejected">Rejected / unsafe</option>
+                </select>
+              </label>
+              {form.verification_status === 'verified' && (
+                <label className="gdwa-source-confirm">
+                  <input
+                    type="checkbox"
+                    checked={sourceReviewConfirmed}
+                    onChange={(event) => setSourceReviewConfirmed(event.target.checked)}
+                  />
+                  <span>I have opened the official provider source and checked that this opportunity, eligibility details and application route are current.</span>
+                </label>
+              )}
+            </div>
+            <label>Eligibility notes
+              <textarea rows="2" value={form.eligibility_notes} onChange={(event) => setForm({ ...form, eligibility_notes: event.target.value })} placeholder="Countries, age, skills, experience or other restrictions." />
+            </label>
+            <label>Fees and payment notes
+              <textarea rows="2" value={form.fee_notes} onChange={(event) => setForm({ ...form, fee_notes: event.target.value })} placeholder="State whether applying is free, whether training is paid, or if fees are unclear." />
+            </label>
+            <label>Verification notes (internal)
+              <textarea rows="2" value={form.verification_notes} onChange={(event) => setForm({ ...form, verification_notes: event.target.value })} placeholder="What was checked, who was contacted and any limitations." />
+            </label>
+
+            <label>Opportunity description *
+              <textarea required rows="4" value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} placeholder="Describe the opportunity, requirements and application process." />
+            </label>
+            <div className="gdwa-admin-actions">
+              <button type="submit" className="gold" disabled={saving}>{saving ? 'Saving…' : editingId ? 'Save changes' : 'Create listing'}</button>
+              {!editingId && <button type="button" className="gdwa-admin-secondary" onClick={resetForm}>Clear form</button>}
+            </div>
+            <p className="gdwa-admin-footnote">Verified listings require an official HTTPS source link and an explicit confirmation that the provider page was checked. Publishing requires both an official source link and an application link. Editing an unchanged verified listing preserves its review date; changing either link requires a fresh source review.</p>
+          </form>
+
+          {loading ? <p>Loading opportunity listings…</p> : filteredOpportunities.length ? (
+            <div className="gdwa-admin-table-wrap">
+              <table className="gdwa-admin-table">
+                <thead><tr><th>Opportunity</th><th>Category / location</th><th>Created</th><th>Publication</th><th>Verification</th><th>Actions</th></tr></thead>
+                <tbody>
+                  {filteredOpportunities.map((row) => {
+                    const published = row.is_published === true || row.status === 'published';
+                    return (
+                      <tr key={row.id}>
+                        <td><strong>{row.title || 'Untitled opportunity'}</strong><small>{row.company || 'Provider not specified'}</small></td>
+                        <td>{row.category || '—'}<small>{row.country || '—'}</small></td>
+                        <td>{formatDate(row.created_at)}</td>
+                        <td><span className={`gdwa-status ${published ? 'live' : 'draft'}`}>{published ? 'Published' : 'Draft / Unpublished'}</span></td>
+                        <td><span className={`gdwa-status ${opportunityReviewState(row)==='verified'?'live':opportunityReviewState(row)==='expired'||opportunityReviewState(row)==='rejected'?'expired':'draft'}`}>{opportunityReviewState(row)==='verified'?'Verified':opportunityReviewState(row)==='expired'?'Expired / deadline passed':opportunityReviewState(row)==='recheck'?'Re-verification due':opportunityReviewState(row)==='rejected'?'Rejected':'Unverified'}</span><small>{row.source_url?'Source supplied':'No source URL'}{row.verified_at? ` · Checked ${formatDate(row.verified_at)}` : ''}</small></td>
+                        <td><div className="gdwa-row-actions">
+                          <button type="button" onClick={() => editOpportunity(row)}>Edit</button>
+                          <button type="button" onClick={() => setOpportunityPublished(row, !published)} disabled={saving}>{published ? 'Unpublish' : 'Publish'}</button>
+                          <button type="button" className="danger" onClick={() => deleteOpportunity(row)} disabled={saving}>Delete</button>
+                        </div></td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ) : <p className="gdwa-admin-notice">No opportunity listings match this search.</p>}
+        </>
+      )}
+
+      {activeTab === 'applications' && (
+        loading ? <p>Loading applications…</p> : filteredApplications.length ? (
+          <div className="gdwa-admin-table-wrap">
+            <table className="gdwa-admin-table gdwa-applications-table">
+              <thead><tr><th>Applicant</th><th>Opportunity</th><th>Application message</th><th>Submitted</th><th>Review status</th><th>Review started</th><th>Decision date</th><th>Message to applicant</th></tr></thead>
+              <tbody>
+                {filteredApplications.map((row) => (
+                  <tr key={row.id}>
+                    <td><strong>{displayName(row.member_profile)}</strong><small>{row.member_profile?.email || row.user_id || 'Member account'}</small></td>
+                    <td><strong>{row.opportunity?.title || 'Opportunity'}</strong><small>{row.opportunity?.company || row.opportunity?.category || ''}</small></td>
+                    <td><div className="gdwa-application-message">{row.application_message || 'No message supplied.'}</div></td>
+                    <td>{formatDate(row.created_at)}</td>
+                    <td>
+                      <select
+                        className="gdwa-application-status"
+                        value={row.status || 'submitted'}
+                        disabled={saving}
+                        onChange={(event) => updateApplicationStatus(row, event.target.value)}
+                        aria-label={`Review status for ${displayName(row.member_profile)}`}
+                      >
+                        {APPLICATION_STATUSES.map((status) => <option key={status} value={status}>{statusLabel(status)}</option>)}
+                      </select>
+                    </td>
+                    <td>{formatDate(row.reviewed_at)}</td>
+                    <td>{formatDate(row.decision_at)}</td>
+                    <td>
+                      <div className="gdwa-review-note-editor">
+                        <textarea
+                          rows="3"
+                          value={decisionNotes[row.id] ?? row.decision_notes ?? ''}
+                          onChange={(event) => setDecisionNotes((previous) => ({ ...previous, [row.id]: event.target.value }))}
+                          placeholder="Add next steps, request information, or explain the decision…"
+                          aria-label={`Message to ${displayName(row.member_profile)}`}
+                        />
+                        <button type="button" onClick={() => saveDecisionNote(row)} disabled={saving}>
+                          {saving ? 'Saving…' : 'Save message'}
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <p className="gdwa-admin-notice">No applications match this search.</p>
+      )}
+
+      {activeTab === 'members' && (
+        loading ? <p>Loading member profiles…</p> : filteredMembers.length ? (
+          <div className="gdwa-admin-table-wrap">
+            <table className="gdwa-admin-table">
+              <thead><tr><th>Member</th><th>Email</th><th>Account role</th><th>Joined</th><th>Profile ID</th></tr></thead>
+              <tbody>
+                {filteredMembers.map((row) => (
+                  <tr key={row.id}>
+                    <td><strong>{displayName(row)}</strong></td>
+                    <td>{row.email || 'Not stored in profile'}</td>
+                    <td><span className={`gdwa-status ${row.role === 'admin' ? 'live' : ''}`}>{row.role || 'member'}</span></td>
+                    <td>{formatDate(row.created_at)}</td>
+                    <td><small>{row.id || '—'}</small></td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <p className="gdwa-admin-notice">No member profiles match this search.</p>
+      )}
+
+      <p className="gdwa-admin-footnote">
+        Administrative actions are subject to Supabase row-level security and the permissions assigned to your administrator account.
+      </p>
+    </section>
+  );
+}
