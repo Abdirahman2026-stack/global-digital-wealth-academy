@@ -123,7 +123,7 @@ function OpportunityDescriptionPreview({text}) {
 }
 
 export default function App(){
- const[session,S]=useState(null),[profile,P]=useState(null),[loading,L]=useState(true),[mode,M]=useState('signin'),[modal,D]=useState(false),[form,F]=useState({name:'',email:'',password:'',confirm:''}),[busy,B]=useState(false),[msg,G]=useState(''),[rows,R]=useState([]),[opbusy,OB]=useState(false),[search,Q]=useState(''),[cat,C]=useState('All'),[sortOrder,setSortOrder]=useState('newest'),[sortMenuOpen,setSortMenuOpen]=useState(false),[page,V]=useState('home');
+ const[session,S]=useState(null),[profile,P]=useState(null),[authReady,setAuthReady]=useState(false),[loading,L]=useState(true),[mode,M]=useState('signin'),[modal,D]=useState(false),[form,F]=useState({name:'',email:'',password:'',confirm:''}),[busy,B]=useState(false),[msg,G]=useState(''),[rows,R]=useState([]),[opbusy,OB]=useState(false),[search,Q]=useState(''),[cat,C]=useState('All'),[sortOrder,setSortOrder]=useState('newest'),[sortMenuOpen,setSortMenuOpen]=useState(false),[page,V]=useState('home');
  const[selectedOpportunity,SO]=useState(null),[applicationMessage,AM]=useState(''),[applicationBusy,AB]=useState(false),[applications,AP]=useState([]),[applicationsLoading,AL]=useState(false),[applicationsError,setApplicationsError]=useState('');
  const[academyProgress,setAcademyProgress]=useState({}),[academyCourse,setAcademyCourse]=useState(null),[academyLesson,setAcademyLesson]=useState(0),[academyAnswer,setAcademyAnswer]=useState(''),[academyCertificates,setAcademyCertificates]=useState([]),[academySyncStatus,setAcademySyncStatus]=useState('loading');
  const[verifyCode,setVerifyCode]=useState(''),[verifyResult,setVerifyResult]=useState(null),[verifyLoading,setVerifyLoading]=useState(false),[adminCertificates,setAdminCertificates]=useState([]),[adminCertLoading,setAdminCertLoading]=useState(false),[certBusy,setCertBusy]=useState('');
@@ -145,7 +145,7 @@ export default function App(){
  async function setCertificateStatus(cert,status){setCertBusy(cert.id);const{error}=await sb.rpc('gdwa_admin_set_academy_certificate_status',{p_certificate_id:cert.id,p_status:status,p_note:null});if(error)G(error.message||'Certificate status could not be updated.');else{G(`Certificate ${cert.certificate_code} marked ${status}.`);await loadAdminCertificates();}setCertBusy('');}
  useEffect(()=>{if(admin)loadAdminCertificates();},[admin]);
  async function profileFor(user){const{data,error}=await sb.from('profiles').select('*').eq('id',user.id).maybeSingle();P(data||{id:user.id,role:'member',full_name:user.user_metadata?.full_name||''});if(error)console.warn(error.message);L(false);}
- useEffect(()=>{if(!sb){L(false);return;}let live=true;sb.auth.getSession().then(({data})=>{if(!live)return;S(data.session);if(data.session)profileFor(data.session.user);else L(false);});const{data:{subscription}}=sb.auth.onAuthStateChange((event,s)=>{S(s);if(event==='PASSWORD_RECOVERY'){M('recovery');D(true);G('Choose a new password for your GDWA account.')}if(s){L(true);setTimeout(()=>profileFor(s.user),0)}else{P(null);AP([]);R([]);opportunityLoadRef.current+=1;OB(false);SO(null);L(false);V('home')}});return()=>{live=false;subscription.unsubscribe()}},[]);
+ useEffect(()=>{if(!sb){L(false);return;}let live=true;sb.auth.getSession().then(({data})=>{if(!live)return;S(data.session);setAuthReady(true);if(data.session)profileFor(data.session.user);else L(false);});const{data:{subscription}}=sb.auth.onAuthStateChange((event,s)=>{S(s);setAuthReady(true);if(event==='PASSWORD_RECOVERY'){M('recovery');D(true);G('Choose a new password for your GDWA account.')}if(s){L(true);setTimeout(()=>profileFor(s.user),0)}else{P(null);AP([]);R([]);opportunityLoadRef.current+=1;OB(false);SO(null);L(false);V('home')}});return()=>{live=false;subscription.unsubscribe()}},[]);
  async function getRows(includeUnpublished=admin){
   if(!sb)return;
   const requestId=++opportunityLoadRef.current;
@@ -158,7 +158,7 @@ export default function App(){
   else R(data||[]);
   OB(false);
  }
- useEffect(()=>{getRows(admin)},[admin,session?.user?.id]);
+ useEffect(()=>{if(authReady)getRows(admin)},[admin,session?.user?.id,authReady]);
  async function getMyApplications(){
   if(!sb||!session?.user?.id){AP([]);return;}
   AL(true);setApplicationsError('');
