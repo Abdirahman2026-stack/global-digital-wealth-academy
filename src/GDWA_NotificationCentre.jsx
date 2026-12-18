@@ -50,7 +50,7 @@ export default function NotificationCentre({ supabase, notify }) {
         supabase.from('opportunity_monitoring_alerts')
           .select('id,opportunity_id,alert_type,severity,detail,detected_at,due_at,resolved_at,status,assigned_to,acknowledged_at,acknowledged_by,resolution_note,updated_at')
           .order('detected_at', { ascending: false }).limit(150),
-        supabase.from('profiles').select('id,full_name,name,display_name,email').eq('role', 'admin').order('created_at', { ascending: true }),
+        supabase.from('profiles').select('id,full_name').eq('role', 'admin').order('created_at', { ascending: true }),
         supabase.from('opportunities').select('id,title,company,source_url,application_url'),
         supabase.from('opportunity_monitoring_alert_events')
           .select('id,alert_id,actor_id,action,note,previous_status,new_status,previous_assignee,new_assignee,created_at')
