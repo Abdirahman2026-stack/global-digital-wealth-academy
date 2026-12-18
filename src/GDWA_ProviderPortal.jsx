@@ -56,7 +56,7 @@ export default function GDWAProviderPortal({supabase,session,profile,isAdmin}){
    title:row.opportunity_title,slug:slugBase+'-'+row.id.slice(0,8),description:row.description,category:(row.category||'General').trim(),
    opportunity_type:row.opportunity_type,country:row.country||'Worldwide',application_url:row.application_url,
    deadline:row.deadline||null,is_published:false,created_by:userId,company:row.organisation_name,
-   verification_status:'pending_review',source_url:row.official_source_url,
+   verification_status:'unverified',source_url:row.official_source_url,
    verification_notes:'Provider submission approved for draft creation. Independent GDWA source and eligibility verification is still required before publication.',
    eligibility_notes:row.eligibility_notes||null,fee_notes:row.fee_disclosure||'Provider fee disclosure not supplied.',
    provider_status:'unknown'
