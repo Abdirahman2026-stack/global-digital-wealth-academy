@@ -105,11 +105,17 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const pending = await db("gdwa_email_delivery_queue?select=id,recipient_email,alert_id,event_type,idempotency_key,attempts&status=eq.pending&order=created_at.asc&limit=50");
+    const pending = await db("gdwa_email_delivery_queue?select=id,recipient_user_id,recipient_email,alert_id,event_type,idempotency_key,attempts&status=eq.pending&order=created_at.asc&limit=50");
     let sent = 0;
     let failed = 0;
     for (const item of pending || []) {
       try {
+        const [preference] = await db(`gdwa_admin_email_preferences?select=email,enabled,notify_new_alert,notify_assignment,notify_due_reminders&user_id=eq.${item.recipient_user_id}&limit=1`);
+        const preferenceField = item.event_type === "assigned" ? "notify_assignment" : item.event_type === "due_reminder" ? "notify_due_reminders" : "notify_new_alert";
+        if (!preference || !preference.enabled || !preference[preferenceField]) {
+          await db(`gdwa_email_delivery_queue?id=eq.${item.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "failed", attempts: Number(item.attempts || 0) + 1, last_error: "Delivery skipped because this administrator has disabled this notification type." }) });
+          continue;
+        }
         const [alert] = await db(`opportunity_monitoring_alerts?select=id,alert_type,severity,detail,detected_at,due_at,status,assigned_to,opportunity_id&id=eq.${item.alert_id}&limit=1`);
         if (!alert || alert.status === "resolved") {
           await db(`gdwa_email_delivery_queue?id=eq.${item.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "failed", attempts: Number(item.attempts || 0) + 1, last_error: "Alert no longer requires notification (missing or resolved)." }) });
@@ -124,7 +130,7 @@ Deno.serve(async (req: Request) => {
         const subject = subjectFor(item.event_type, title);
         const html = `<div style="font-family:Arial,sans-serif;max-width:640px;margin:auto;color:#14243a"><div style="background:#091d35;padding:22px 26px;color:#fff"><div style="font-size:12px;letter-spacing:2px;color:#d6b46d">GLOBAL DIGITAL WEALTH ACADEMY</div><h1 style="font-size:21px;margin:10px 0 0">Administrator notification</h1></div><div style="padding:24px;border:1px solid #e5e9ef"><p style="font-weight:bold;color:#98733a">${escapeHtml(kind)}</p><h2 style="font-size:18px">${escapeHtml(title)}</h2><p>${escapeHtml(detail)}</p><p><b>Alert type:</b> ${escapeHtml(alert.alert_type)}<br><b>Severity:</b> ${escapeHtml(alert.severity)}<br><b>Workflow:</b> ${escapeHtml(alert.status)}<br><b>Review deadline:</b> ${escapeHtml(deadline)}</p><p><a href="${escapeHtml(APP_URL)}" style="display:inline-block;background:#d6b46d;color:#091d35;padding:12px 18px;text-decoration:none;font-weight:bold">Open GDWA Admin Centre</a></p><p style="font-size:12px;color:#66758a">Source reference: <a href="${escapeHtml(source)}">${escapeHtml(source)}</a></p></div><p style="font-size:11px;color:#78869a;text-align:center">This automated signal is advisory. Confirm provider information before changing an opportunity.</p></div>`;
         const textBody = `${kind}\n\nOpportunity: ${title}\n\n${detail}\n\nAlert type: ${alert.alert_type}\nSeverity: ${alert.severity}\nStatus: ${alert.status}\nReview deadline: ${deadline}\n\nOpen GDWA: ${APP_URL}\nSource: ${source}\n\nAutomated signal is advisory; verify before changing a listing.`;
-        const providerId = await sendEmail(item.recipient_email, subject, html, textBody, item.idempotency_key);
+        const providerId = await sendEmail(preference.email, subject, html, textBody, item.idempotency_key);
         await db(`gdwa_email_delivery_queue?id=eq.${item.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ status: "sent", attempts: Number(item.attempts || 0) + 1, provider_message_id: providerId, sent_at: new Date().toISOString(), last_error: null }) });
         sent++;
       } catch (error) {
