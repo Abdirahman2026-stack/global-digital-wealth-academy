@@ -294,8 +294,8 @@ export default function AdminCentre({ supabase }) {
       deadline: form.deadline || null,
       verification_status: form.verification_status || 'unverified',
       provider_status: form.provider_status || 'unknown',
-      provider_checked_at: providerStatusChanged && providerReviewConfirmed ? new Date().toISOString() : existingListing?.provider_checked_at || null,
-      next_review_at: providerStatusChanged && providerReviewConfirmed ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() : existingListing?.next_review_at || null,
+      provider_checked_at: providerReviewConfirmed ? new Date().toISOString() : existingListing?.provider_checked_at || null,
+      next_review_at: providerReviewConfirmed ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() : existingListing?.next_review_at || null,
       source_url: form.source_url.trim() || null,
       eligibility_notes: form.eligibility_notes.trim() || null,
       fee_notes: form.fee_notes.trim() || null,
@@ -708,12 +708,10 @@ export default function AdminCentre({ supabase }) {
                 </select>
                 <small className="gdwa-field-hint">This is separate from GDWA's source verification. Only choose “Accepting” after checking the provider's live application page.</small>
               </label>
-              {((editingId && (opportunities.find((row) => row.id === editingId)?.provider_status || 'unknown') !== form.provider_status) || (!editingId && form.provider_status !== 'unknown')) && (
-                <label className="gdwa-source-confirm">
-                  <input type="checkbox" checked={providerReviewConfirmed} onChange={(event) => setProviderReviewConfirmed(event.target.checked)} />
-                  <span>I checked the official provider page and confirm this application status is accurate. GDWA will record the check time and schedule another review in 24 hours.</span>
-                </label>
-              )}
+              <label className="gdwa-source-confirm">
+                <input type="checkbox" checked={providerReviewConfirmed} onChange={(event) => setProviderReviewConfirmed(event.target.checked)} />
+                <span>I checked the official provider page and confirm the selected application status. GDWA will record this check time and schedule another review in 24 hours. Select this whenever you recheck a listing, even if its status has not changed.</span>
+              </label>
               {form.verification_status === 'verified' && (
                 <label className="gdwa-source-confirm">
                   <input
