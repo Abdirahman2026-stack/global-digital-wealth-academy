@@ -76,6 +76,7 @@ function getOpportunityTypeLabel(type='') {
  if(value==='volunteer'||value==='volunteering')return 'Volunteer assignments';
  if(value==='internship'||value==='job')return value==='internship'?'Internship vacancy':'Job vacancy';
  if(value==='project')return 'Project-based work';
+ if(value==='funding')return 'Business start-up support';
  return 'Opportunity';
 }
 function getOpportunityIcon(category='') {
