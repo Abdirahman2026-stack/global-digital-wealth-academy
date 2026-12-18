@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import NotificationCentre from './GDWA_NotificationCentre';
 
 const APPLICATION_STATUSES = ['submitted', 'reviewing', 'approved', 'rejected'];
 
@@ -126,6 +127,11 @@ export default function AdminCentre({ supabase }) {
     setNotice(message);
     setError('');
   };
+
+  const notifyNotification = useCallback((type, message) => {
+    if (type === 'error') { setError(message); setNotice(''); }
+    else { setNotice(message); setError(''); }
+  }, []);
 
   const loadOpportunities = useCallback(async () => {
     if (!supabase) return;
@@ -602,7 +608,9 @@ export default function AdminCentre({ supabase }) {
         {[
           ['opportunities', 'Opportunities'],
           ['applications', 'Applications'],
+          ['notifications', 'Notifications'],
           ['members', 'Members'],
+
         ].map(([key, label]) => (
           <button
             key={key}
@@ -614,6 +622,7 @@ export default function AdminCentre({ supabase }) {
           >
             {label}
             {key === 'applications' && pendingCount > 0 ? ` (${pendingCount})` : ''}
+            {key === 'notifications' && monitoringAlerts.length > 0 ? ` (${monitoringAlerts.length})` : ''}
           </button>
         ))}
       </div>
@@ -626,11 +635,13 @@ export default function AdminCentre({ supabase }) {
           <h3>
             {activeTab === 'opportunities' && 'Opportunity register'}
             {activeTab === 'applications' && 'Application review'}
+            {activeTab === 'notifications' && 'Administrator notifications'}
             {activeTab === 'members' && 'Member register'}
           </h3>
           <p className="gdwa-admin-footnote">
             {activeTab === 'opportunities' && `${opportunities.length} listings · ${publishedCount} marked as published`}
             {activeTab === 'applications' && `${applications.length} applications · ${pendingCount} awaiting review`}
+            {activeTab === 'notifications' && 'Review monitoring alerts, assign owners and document resolutions'}
             {activeTab === 'members' && `${members.length} member profiles`}
           </p>
         </div>
@@ -641,7 +652,7 @@ export default function AdminCentre({ supabase }) {
         </div>
       </div>
 
-      <label className="gdwa-admin-search">
+      {activeTab !== 'notifications' && <label className="gdwa-admin-search">
         Search this register
         <input
           type="search"
@@ -649,7 +660,7 @@ export default function AdminCentre({ supabase }) {
           onChange={(event) => setSearch(event.target.value)}
           placeholder={`Search ${activeTab}…`}
         />
-      </label>
+      </label>}
 
       {activeTab === 'opportunities' && (
         <section className="gdwa-review-queue" aria-labelledby="gdwa-review-queue-title">
@@ -956,6 +967,8 @@ export default function AdminCentre({ supabase }) {
           </div>
         ) : <p className="gdwa-admin-notice">No applications match this search.</p>
       )}
+
+      {activeTab === 'notifications' && <NotificationCentre supabase={supabase} notify={notifyNotification} />}
 
       {activeTab === 'members' && (
         loading ? <p>Loading member profiles…</p> : filteredMembers.length ? (
