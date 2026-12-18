@@ -197,3 +197,38 @@
 .gdwa-source-confirm{display:flex;align-items:flex-start;gap:9px;padding:11px 12px;border:1px solid rgba(194,151,62,.42);border-radius:9px;background:rgba(194,151,62,.07);font-size:12px;line-height:1.5;color:#344256}
 .gdwa-source-confirm input{width:16px;height:16px;flex:0 0 16px;margin:1px 0 0;accent-color:#b78a31}
 .gdwa-source-confirm span{display:block}
+
+
+/* GDWA Administrator Notification Centre */
+.gdwa-notification-centre{margin:22px 0;padding:20px;border:1px solid #e2e6eb;background:#fbfcfd}
+.gdwa-notification-heading{display:flex;justify-content:space-between;align-items:flex-start;gap:16px}
+.gdwa-notification-heading h3{font:800 20px Manrope,sans-serif;color:#10243b;margin:7px 0}
+.gdwa-notification-heading p{font-size:12px;line-height:1.65;color:var(--muted);margin:0}
+.gdwa-notification-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:18px 0}
+.gdwa-notification-stats div{background:#fff;border:1px solid #e5e9ee;padding:14px}
+.gdwa-notification-stats strong{display:block;font:800 24px Manrope;color:#10243b}
+.gdwa-notification-stats span{display:block;margin-top:4px;font-size:10px;color:#68788c}
+.gdwa-notification-filters{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0}
+.gdwa-notification-filters button{border:1px solid #dce2e9;background:#fff;color:#34465a;padding:9px 13px;font-size:11px;font-weight:700;text-transform:capitalize}
+.gdwa-notification-filters button.selected{background:#f8f1e4;border-color:#b58a45;color:#091d35}
+.gdwa-notification-list{display:grid;gap:12px}
+.gdwa-notification-card{background:#fff;border:1px solid #e2e6eb;padding:16px;min-width:0}
+.gdwa-notification-card-top{display:flex;justify-content:space-between;align-items:flex-start;gap:14px}
+.gdwa-notification-card h4{font:800 14px Manrope;color:#17283d;margin:10px 0 5px}
+.gdwa-notification-card p{font-size:11px;line-height:1.6;color:#596779;overflow-wrap:anywhere}
+.gdwa-notification-card small,.gdwa-notification-meta{display:block;font-size:10px;color:#738196;margin-top:7px;line-height:1.5}
+.gdwa-notification-status{white-space:nowrap;padding:6px 9px;background:#eef1f5;color:#536477;font-size:10px;font-weight:800;text-transform:capitalize}
+.gdwa-notification-status.status-resolved{background:#eaf5ef;color:#286444}
+.gdwa-notification-status.status-in_review{background:#fff2dd;color:#8a5b14}
+.gdwa-notification-links{display:flex;gap:14px;flex-wrap:wrap;margin:10px 0}
+.gdwa-notification-links a{font-size:11px;font-weight:800;color:#956e31;text-decoration:none}
+.gdwa-notification-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0}
+.gdwa-notification-fields label{display:block;font-size:10px;font-weight:800;color:#34465a}
+.gdwa-notification-fields input,.gdwa-notification-fields select,.gdwa-notification-fields textarea{display:block;width:100%;margin-top:6px;padding:10px;border:1px solid #dce2e9;background:#fff;color:#17283d;font:inherit;font-size:11px;min-width:0}
+.gdwa-notification-fields .gdwa-notification-note{grid-column:1/-1}
+.gdwa-notification-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.gdwa-notification-history{margin-top:14px;padding:12px;background:#f7f8fa;border:1px solid #e5e9ee}
+.gdwa-notification-history strong{font-size:11px;color:#17283d}
+.gdwa-notification-history p{margin:8px 0 0;font-size:10px}
+.gdwa-notification-overdue{display:block;margin-top:12px;color:#9b3030;font-size:10px;font-weight:800}
+@media(max-width:650px){.gdwa-notification-centre{padding:14px}.gdwa-notification-heading{display:block}.gdwa-notification-heading button{margin-top:12px;width:100%}.gdwa-notification-stats{gap:7px}.gdwa-notification-stats div{padding:10px}.gdwa-notification-stats strong{font-size:21px}.gdwa-notification-card-top{display:block}.gdwa-notification-status{display:inline-block;margin-top:10px}.gdwa-notification-fields{grid-template-columns:1fr}.gdwa-notification-fields .gdwa-notification-note{grid-column:auto}.gdwa-notification-actions button{flex:1}}
