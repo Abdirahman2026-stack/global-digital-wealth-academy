@@ -11,6 +11,7 @@ const EMPTY_FORM = {
   application_url: '',
   deadline: '',
   verification_status: 'unverified',
+  provider_status: 'unknown',
   source_url: '',
   eligibility_notes: '',
   fee_notes: '',
@@ -41,6 +42,10 @@ function opportunityReviewState(row) {
     const deadline = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? new Date(raw + 'T23:59:59') : new Date(raw);
     if (!Number.isNaN(deadline.getTime()) && deadline.getTime() < Date.now()) return 'expired';
   }
+  const providerStatus = String(row?.provider_status || 'unknown').toLowerCase();
+  if (providerStatus === 'closed' || providerStatus === 'not_accepting') return 'provider_closed';
+  if (providerStatus === 'paused') return 'provider_paused';
+  if (providerStatus !== 'accepting') return 'provider_unconfirmed';
   if (row?.verification_status === 'verified') {
     const verifiedAt = row?.verified_at ? new Date(row.verified_at) : null;
     if (!verifiedAt || Number.isNaN(verifiedAt.getTime()) || Date.now() - verifiedAt.getTime() > 30 * 24 * 60 * 60 * 1000) return 'recheck';
@@ -53,6 +58,9 @@ function opportunityReviewReason(row) {
   const state = opportunityReviewState(row);
   if (state === 'expired') return { priority: 0, label: 'Expired or deadline passed', detail: 'Confirm the provider status, then close or update the listing.' };
   if (state === 'rejected') return { priority: 0, label: 'Rejected / unsafe', detail: 'Keep unpublished while the concern is unresolved.' };
+  if (state === 'provider_closed') return { priority: 0, label: 'Provider closed / not accepting', detail: 'Confirm the provider status and close or update the listing.' };
+  if (state === 'provider_paused') return { priority: 0, label: 'Provider temporarily paused', detail: 'Recheck the provider before reopening applications.' };
+  if (state === 'provider_unconfirmed') return { priority: 1, label: 'Provider availability unconfirmed', detail: 'Check the official provider page and record the current application status.' };
   if (state === 'recheck') return { priority: 1, label: '30-day verification review due', detail: 'Revisit the official provider source and refresh the check date.' };
   if (!row?.source_url) return { priority: 2, label: 'Official source URL missing', detail: 'Add a credible provider source before treating this listing as verified.' };
   if (state === 'unverified') return { priority: 3, label: 'Not yet verified', detail: 'Review eligibility, fees, provider identity and application route.' };
@@ -96,6 +104,7 @@ export default function AdminCentre({ supabase }) {
   const [editingId, setEditingId] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [sourceReviewConfirmed, setSourceReviewConfirmed] = useState(false);
+  const [providerReviewConfirmed, setProviderReviewConfirmed] = useState(false);
   const [search, setSearch] = useState('');
   const [decisionNotes, setDecisionNotes] = useState({});
   const [, refreshReviewStatus] = useState(0);
@@ -206,11 +215,13 @@ export default function AdminCentre({ supabase }) {
     setForm(EMPTY_FORM);
     setEditingId(null);
     setSourceReviewConfirmed(false);
+    setProviderReviewConfirmed(false);
   }
 
   function editOpportunity(row) {
     setEditingId(row.id);
     setSourceReviewConfirmed(false);
+    setProviderReviewConfirmed(false);
     setForm({
       title: row.title || '',
       company: row.company || '',
@@ -220,6 +231,7 @@ export default function AdminCentre({ supabase }) {
       application_url: row.application_url || row.apply_url || row.url || '',
       deadline: row.deadline ? String(row.deadline).slice(0, 10) : '',
       verification_status: row.verification_status || 'unverified',
+      provider_status: row.provider_status || 'unknown',
       source_url: row.source_url || '',
       eligibility_notes: row.eligibility_notes || '',
       fee_notes: row.fee_notes || '',
@@ -241,6 +253,10 @@ export default function AdminCentre({ supabase }) {
     const applicationUrl = form.application_url.trim();
     const existingListing = editingId ? opportunities.find((row) => row.id === editingId) : null;
     const existingIsPublished = existingListing?.is_published === true || existingListing?.status === 'published';
+    const providerStatusChanged = (existingListing?.provider_status || 'unknown') !== (form.provider_status || 'unknown');
+    if ((providerStatusChanged || (!existingListing && form.provider_status !== 'unknown')) && !providerReviewConfirmed) {
+      return notifyError('Confirm that you checked the official provider page before recording its application status.');
+    }
 
     if (form.verification_status === 'verified' && !sourceUrl) {
       return notifyError('Add the official provider source URL before marking this listing as verified.');
@@ -277,6 +293,9 @@ export default function AdminCentre({ supabase }) {
       application_url: form.application_url.trim() || null,
       deadline: form.deadline || null,
       verification_status: form.verification_status || 'unverified',
+      provider_status: form.provider_status || 'unknown',
+      provider_checked_at: providerStatusChanged && providerReviewConfirmed ? new Date().toISOString() : existingListing?.provider_checked_at || null,
+      next_review_at: providerStatusChanged && providerReviewConfirmed ? new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString() : existingListing?.next_review_at || null,
       source_url: form.source_url.trim() || null,
       eligibility_notes: form.eligibility_notes.trim() || null,
       fee_notes: form.fee_notes.trim() || null,
@@ -679,6 +698,22 @@ export default function AdminCentre({ supabase }) {
                   <option value="rejected">Rejected / unsafe</option>
                 </select>
               </label>
+              <label>Provider application status
+                <select value={form.provider_status} onChange={(event) => setForm({ ...form, provider_status: event.target.value })}>
+                  <option value="unknown">Not confirmed</option>
+                  <option value="accepting">Accepting applications</option>
+                  <option value="paused">Temporarily paused</option>
+                  <option value="not_accepting">Not accepting applications</option>
+                  <option value="closed">Closed</option>
+                </select>
+                <small className="gdwa-field-hint">This is separate from GDWA's source verification. Only choose “Accepting” after checking the provider's live application page.</small>
+              </label>
+              {((editingId && (opportunities.find((row) => row.id === editingId)?.provider_status || 'unknown') !== form.provider_status) || (!editingId && form.provider_status !== 'unknown')) && (
+                <label className="gdwa-source-confirm">
+                  <input type="checkbox" checked={providerReviewConfirmed} onChange={(event) => setProviderReviewConfirmed(event.target.checked)} />
+                  <span>I checked the official provider page and confirm this application status is accurate. GDWA will record the check time and schedule another review in 24 hours.</span>
+                </label>
+              )}
               {form.verification_status === 'verified' && (
                 <label className="gdwa-source-confirm">
                   <input
