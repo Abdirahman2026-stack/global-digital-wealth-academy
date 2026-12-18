@@ -99,6 +99,7 @@ export default function AdminCentre({ supabase }) {
   const [activeTab, setActiveTab] = useState('opportunities');
   const [opportunities, setOpportunities] = useState([]);
   const [verificationEvents, setVerificationEvents] = useState([]);
+  const [monitoringAlerts, setMonitoringAlerts] = useState([]);
   const [applications, setApplications] = useState([]);
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -146,6 +147,17 @@ export default function AdminCentre({ supabase }) {
     setVerificationEvents((events || []).map((event) => ({
       ...event,
       opportunity_title: titles.get(event.opportunity_id) || 'Opportunity listing',
+    })));
+    const { data: alerts, error: alertError } = await supabase
+      .from('opportunity_monitoring_alerts')
+      .select('id,opportunity_id,alert_type,severity,detail,detected_at,due_at')
+      .is('resolved_at', null)
+      .order('detected_at', { ascending: false })
+      .limit(50);
+    if (alertError) throw alertError;
+    setMonitoringAlerts((alerts || []).map((alert) => ({
+      ...alert,
+      opportunity_title: titles.get(alert.opportunity_id) || 'Opportunity listing',
     })));
   }, [supabase]);
 
@@ -637,6 +649,36 @@ export default function AdminCentre({ supabase }) {
               <p>Items are ordered by urgency. Review the official provider source before changing a listing's status.</p>
             </div>
             <span className="gdwa-review-total">{opportunityReviewQueue.length} need attention</span>
+          </div>
+          <div className="gdwa-closing-soon gdwa-monitoring-alerts">
+            <div className="gdwa-closing-soon-heading">
+              <strong>Automated monitoring alerts</strong>
+              <span>{monitoringAlerts.length} open alerts · scheduled daily at 8:15 a.m. EAT</span>
+            </div>
+            {monitoringAlerts.length ? (
+              <div className="gdwa-review-items">
+                {monitoringAlerts.map((alert) => {
+                  const row = opportunities.find((item) => item.id === alert.opportunity_id);
+                  const labels = {
+                    deadline_passed: 'Application deadline passed',
+                    provider_recheck_due: 'Provider recheck overdue',
+                    provider_unconfirmed: 'Provider availability unconfirmed',
+                    verification_stale: 'Source verification stale',
+                  };
+                  return (
+                    <article className="gdwa-review-item" key={alert.id}>
+                      <div className="gdwa-review-item-main">
+                        <span className={`gdwa-review-priority ${alert.severity === 'urgent' ? 'priority-0' : 'priority-1'}`}>{labels[alert.alert_type] || 'Review required'}</span>
+                        <strong>{alert.opportunity_title}</strong>
+                        <p>{alert.detail}</p>
+                        <small>Detected: {formatDate(alert.detected_at)}{alert.due_at ? ' · Due: ' + formatDate(alert.due_at) : ''}</small>
+                      </div>
+                      {row && <div className="gdwa-review-item-actions"><button type="button" onClick={() => editOpportunity(row)}>Review listing</button></div>}
+                    </article>
+                  );
+                })}
+              </div>
+            ) : <p className="gdwa-review-clear">No open monitoring alerts. The scheduled database check is active.</p>}
           </div>
           <div className="gdwa-review-summary">
             <div><strong>{reviewQueueCounts.urgent}</strong><span>Urgent / closed</span></div>
