@@ -167,7 +167,8 @@ Deno.serve(async (req: Request) => {
         providerFailed++;
       }
     }
-\n    return json({ success: true, delivery_enabled: true, reminders_queued: reminders.length, processed: (pending || []).length, sent, failed, provider_processed: (providerPending || []).length, provider_sent: providerSent, provider_failed: providerFailed, completed_at: new Date().toISOString() });
+
+    return json({ success: true, delivery_enabled: true, reminders_queued: reminders.length, processed: (pending || []).length, sent, failed, provider_processed: (providerPending || []).length, provider_sent: providerSent, provider_failed: providerFailed, completed_at: new Date().toISOString() });
   } catch (error) {
     return json({ error: error instanceof Error ? error.message : "Unexpected email dispatch error" }, 500);
   }
