@@ -69,3 +69,16 @@ returns trigger language plpgsql set search_path=pg_catalog as $$ begin new.upda
 drop trigger if exists gdwa_email_preferences_updated_at on public.gdwa_admin_email_preferences;
 create trigger gdwa_email_preferences_updated_at before update on public.gdwa_admin_email_preferences for each row execute function private.set_gdwa_email_preference_updated_at();
 revoke all on function private.set_gdwa_email_preference_updated_at() from public,anon,authenticated;
+
+select cron.schedule(
+  'gdwa-admin-email-dispatch-every-15-min',
+  '*/15 * * * *',
+  $job$
+    select net.http_post(
+      url := (select decrypted_secret from vault.decrypted_secrets where name='gdwa_monitor_project_url') || '/functions/v1/gdwa-email-dispatch',
+      headers := jsonb_build_object('Content-Type','application/json','apikey',(select decrypted_secret from vault.decrypted_secrets where name='gdwa_monitor_publishable_key'),'x-gdwa-monitor-key',(select decrypted_secret from vault.decrypted_secrets where name='gdwa_monitor_cron_secret')),
+      body := jsonb_build_object('trigger','gdwa_email_cron','requested_at',now()),
+      timeout_milliseconds := 20000
+    );
+  $job$
+);
