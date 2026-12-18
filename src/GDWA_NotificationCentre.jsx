@@ -91,8 +91,8 @@ export default function NotificationCentre({ supabase, notify }) {
     setDrafts((current) => ({ ...current, [id]: { ...current[id], [key]: value } }));
   }
 
-  async function save(alert) {
-    const draft = drafts[alert.id];
+  async function save(alert, draftOverride) {
+    const draft = draftOverride || drafts[alert.id];
     if (!draft) return;
     if (draft.status === 'resolved' && !String(draft.resolution_note || '').trim()) {
       notify('error', 'Add a resolution note before closing this alert.');
@@ -217,7 +217,7 @@ export default function NotificationCentre({ supabase, notify }) {
                 </div>
                 <div className="gdwa-notification-fields">
                   <label>Workflow status
-                    <select value={draft.status || status} disabled={status === 'resolved'} onChange={(event) => updateDraft(alert.id, 'status', event.target.value)}>
+                    <select value={draft.status || status} onChange={(event) => updateDraft(alert.id, 'status', event.target.value)}>
                       <option value="open">Open</option>
                       <option value="acknowledged">Acknowledged</option>
                       <option value="in_review">In review</option>
@@ -240,7 +240,7 @@ export default function NotificationCentre({ supabase, notify }) {
                 {alert.acknowledged_at && <small className="gdwa-notification-meta">Acknowledged {dateLabel(alert.acknowledged_at)} by {actorName(alert.acknowledged_by)}</small>}
                 {alert.resolved_at && <small className="gdwa-notification-meta">Resolved {dateLabel(alert.resolved_at)} · {alert.resolution_note || 'No resolution note.'}</small>}
                 <div className="gdwa-notification-actions">
-                  {status === 'open' && <button type="button" className="gdwa-admin-secondary" disabled={Boolean(savingId)} onClick={() => { updateDraft(alert.id, 'status', 'acknowledged'); setTimeout(() => {}, 0); }}>Acknowledge</button>}
+                  {status === 'open' && <button type="button" className="gdwa-admin-secondary" disabled={Boolean(savingId)} onClick={() => save(alert, { ...draft, status: 'acknowledged' })}>Acknowledge</button>}
                   <button type="button" className="gold" disabled={Boolean(savingId)} onClick={() => save(alert)}>{savingId === alert.id ? 'Saving…' : 'Save workflow'}</button>
                   <button type="button" className="gdwa-admin-secondary" onClick={() => setExpanded((current) => ({ ...current, [alert.id]: !current[alert.id] }))}>
                     {expanded[alert.id] ? 'Hide history' : 'View history'}
