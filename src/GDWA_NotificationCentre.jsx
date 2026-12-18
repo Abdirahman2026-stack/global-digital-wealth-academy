@@ -38,12 +38,15 @@ export default function NotificationCentre({ supabase, notify }) {
   const [loading, setLoading] = useState(false);
   const [savingId, setSavingId] = useState(null);
   const [expanded, setExpanded] = useState({});
+  const [emailPreferences, setEmailPreferences] = useState([]);
+  const [emailLogs, setEmailLogs] = useState([]);
+  const [savingEmailId, setSavingEmailId] = useState(null);
 
   const load = useCallback(async () => {
     if (!supabase) return;
     setLoading(true);
     try {
-      const [alertResult, adminResult, opportunityResult, eventResult] = await Promise.all([
+      const [alertResult, adminResult, opportunityResult, eventResult, preferenceResult, emailLogResult] = await Promise.all([
         supabase.from('opportunity_monitoring_alerts')
           .select('id,opportunity_id,alert_type,severity,detail,detected_at,due_at,resolved_at,status,assigned_to,acknowledged_at,acknowledged_by,resolution_note,updated_at')
           .order('detected_at', { ascending: false }).limit(150),
@@ -52,11 +55,15 @@ export default function NotificationCentre({ supabase, notify }) {
         supabase.from('opportunity_monitoring_alert_events')
           .select('id,alert_id,actor_id,action,note,previous_status,new_status,previous_assignee,new_assignee,created_at')
           .order('created_at', { ascending: false }).limit(300),
+        supabase.from('gdwa_admin_email_preferences').select('user_id,email,enabled,notify_new_alert,notify_assignment,notify_due_reminders,updated_at').order('created_at', { ascending: true }),
+        supabase.from('gdwa_email_delivery_queue').select('id,recipient_email,alert_id,event_type,status,attempts,last_error,provider_message_id,created_at,sent_at').order('created_at', { ascending: false }).limit(40),
       ]);
       for (const result of [alertResult, adminResult, opportunityResult, eventResult]) {
         if (result.error) throw result.error;
       }
       setAlerts(alertResult.data || []);
+      setEmailPreferences(preferenceResult.data || []);
+      setEmailLogs(emailLogResult.data || []);
       setAdmins(adminResult.data || []);
       setOpportunities(Object.fromEntries((opportunityResult.data || []).map((row) => [row.id, row])));
       const grouped = {};
@@ -86,6 +93,21 @@ export default function NotificationCentre({ supabase, notify }) {
     if (filter === 'resolved') return status === 'resolved';
     return true;
   }), [alerts, filter]);
+
+  async function saveEmailPreference(pref) {
+    setSavingEmailId(pref.user_id);
+    try {
+      const { error } = await supabase.from('gdwa_admin_email_preferences').update({ email: pref.email, enabled: pref.enabled, notify_new_alert: pref.notify_new_alert, notify_assignment: pref.notify_assignment, notify_due_reminders: pref.notify_due_reminders }).eq('user_id', pref.user_id);
+      if (error) throw error;
+      notify('success', 'Email preferences saved.');
+      await load();
+    } catch (error) { notify('error', error.message || 'Could not save email preferences.'); }
+    finally { setSavingEmailId(null); }
+  }
+
+  function updateEmailPreference(userId, key, value) {
+    setEmailPreferences((current) => current.map((pref) => pref.user_id === userId ? { ...pref, [key]: value } : pref));
+  }
 
   function updateDraft(id, key, value) {
     setDrafts((current) => ({ ...current, [id]: { ...current[id], [key]: value } }));
@@ -175,6 +197,28 @@ export default function NotificationCentre({ supabase, notify }) {
         </button>
       </div>
 
+      <section className="gdwa-email-settings">
+        <div className="gdwa-email-settings-head"><div><strong>Email delivery preferences</strong><p>Choose which administrator inboxes receive monitoring notifications.</p></div><span className="gdwa-email-config-note">Provider setup required</span></div>
+        {emailPreferences.length ? emailPreferences.map((pref) => (
+          <div className="gdwa-email-pref-row" key={pref.user_id}>
+            <label className="gdwa-email-address">Administrator email<input type="email" value={pref.email || ''} onChange={(event) => updateEmailPreference(pref.user_id, 'email', event.target.value)} /></label>
+            <div className="gdwa-email-checks">
+              <label><input type="checkbox" checked={Boolean(pref.enabled)} onChange={(event) => updateEmailPreference(pref.user_id, 'enabled', event.target.checked)} /> Email enabled</label>
+              <label><input type="checkbox" checked={Boolean(pref.notify_new_alert)} onChange={(event) => updateEmailPreference(pref.user_id, 'notify_new_alert', event.target.checked)} /> New alerts</label>
+              <label><input type="checkbox" checked={Boolean(pref.notify_assignment)} onChange={(event) => updateEmailPreference(pref.user_id, 'notify_assignment', event.target.checked)} /> Assignments</label>
+              <label><input type="checkbox" checked={Boolean(pref.notify_due_reminders)} onChange={(event) => updateEmailPreference(pref.user_id, 'notify_due_reminders', event.target.checked)} /> Deadline reminders</label>
+            </div>
+            <button type="button" className="gdwa-admin-secondary" disabled={savingEmailId === pref.user_id} onClick={() => saveEmailPreference(pref)}>{savingEmailId === pref.user_id ? 'Saving…' : 'Save preferences'}</button>
+          </div>
+        )) : <p>No administrator email preferences are registered yet.</p>}
+        <p className="gdwa-admin-footnote">Automatic delivery requires a Resend API key and verified sender address configured as Supabase Edge Function secrets. Use RESEND_API_KEY and GDWA_EMAIL_FROM; never put credentials in the website or GitHub.</p>
+      </section>
+      <section className="gdwa-email-log">
+        <div className="gdwa-email-settings-head"><div><strong>Recent email delivery log</strong><p>Delivery attempts and provider responses.</p></div><span>{emailLogs.length} recent records</span></div>
+        {emailLogs.length ? <div className="gdwa-email-log-list">{emailLogs.map((item) => (
+          <div className="gdwa-email-log-row" key={item.id}><div><strong>{item.event_type.replaceAll('_', ' ')}</strong><span>{item.recipient_email} · {dateLabel(item.created_at)}</span>{item.last_error && <small>{item.last_error}</small>}</div><span className={`gdwa-email-log-status email-${item.status}`}>{item.status}</span></div>
+        ))}</div> : <p>No email delivery attempts have been recorded.</p>}
+      </section>
       <div className="gdwa-notification-stats">
         <div><strong>{counts.open}</strong><span>Open alerts</span></div>
         <div><strong>{counts.overdue}</strong><span>Past review deadline</span></div>
@@ -261,7 +305,7 @@ export default function NotificationCentre({ supabase, notify }) {
         </div>
       ) : <p className="gdwa-review-clear">No alerts in this view.</p>}
 
-      <p className="gdwa-admin-footnote">Automated signals are advisory. Closing an alert records an administrator's review; it does not change the opportunity's publication, verification or provider status. Email, SMS and WhatsApp delivery are not configured in this release.</p>
+      <p className="gdwa-admin-footnote">Automated signals are advisory. Closing an alert records an administrator's review; it does not change opportunity status. Email delivery is prepared but remains inactive until Resend credentials and a verified sender address are configured. SMS and WhatsApp are not included.</p>
     </section>
   );
 }
