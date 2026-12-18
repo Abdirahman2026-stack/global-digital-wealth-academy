@@ -360,7 +360,7 @@ export default function AdminCentre({ supabase }) {
           deadline_timezone: existingListing?.deadline_timezone || null,
           evidence_url: payload.source_url,
           evidence_note: payload.verification_notes || 'Administrator confirmed a manual provider/source review.',
-          action: needsFreshSourceReview ? 'verified' : 'provider_contacted',
+          action: needsFreshSourceReview ? 'verified' : 'reviewed',
         });
         if (auditError) console.warn('GDWA verification audit could not be recorded:', auditError.message);
       }
