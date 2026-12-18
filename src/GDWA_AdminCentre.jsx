@@ -46,6 +46,8 @@ function opportunityReviewState(row) {
   if (providerStatus === 'closed' || providerStatus === 'not_accepting') return 'provider_closed';
   if (providerStatus === 'paused') return 'provider_paused';
   if (providerStatus !== 'accepting') return 'provider_unconfirmed';
+  const nextReviewAt = row?.next_review_at ? new Date(row.next_review_at) : null;
+  if (nextReviewAt && !Number.isNaN(nextReviewAt.getTime()) && nextReviewAt.getTime() <= Date.now()) return 'provider_recheck';
   if (row?.verification_status === 'verified') {
     const verifiedAt = row?.verified_at ? new Date(row.verified_at) : null;
     if (!verifiedAt || Number.isNaN(verifiedAt.getTime()) || Date.now() - verifiedAt.getTime() > 30 * 24 * 60 * 60 * 1000) return 'recheck';
@@ -61,6 +63,7 @@ function opportunityReviewReason(row) {
   if (state === 'provider_closed') return { priority: 0, label: 'Provider closed / not accepting', detail: 'Confirm the provider status and close or update the listing.' };
   if (state === 'provider_paused') return { priority: 0, label: 'Provider temporarily paused', detail: 'Recheck the provider before reopening applications.' };
   if (state === 'provider_unconfirmed') return { priority: 1, label: 'Provider availability unconfirmed', detail: 'Check the official provider page and record the current application status.' };
+  if (state === 'provider_recheck') return { priority: 1, label: 'Provider status check overdue', detail: 'The scheduled provider recheck date has passed. Revisit the official source and record the result.' };
   if (state === 'recheck') return { priority: 1, label: '30-day verification review due', detail: 'Revisit the official provider source and refresh the check date.' };
   if (!row?.source_url) return { priority: 2, label: 'Official source URL missing', detail: 'Add a credible provider source before treating this listing as verified.' };
   if (state === 'unverified') return { priority: 3, label: 'Not yet verified', detail: 'Review eligibility, fees, provider identity and application route.' };
@@ -95,6 +98,7 @@ function statusLabel(value) {
 export default function AdminCentre({ supabase }) {
   const [activeTab, setActiveTab] = useState('opportunities');
   const [opportunities, setOpportunities] = useState([]);
+  const [verificationEvents, setVerificationEvents] = useState([]);
   const [applications, setApplications] = useState([]);
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -130,7 +134,19 @@ export default function AdminCentre({ supabase }) {
       .limit(200);
 
     if (requestError) throw requestError;
-    setOpportunities(data || []);
+    const rows = data || [];
+    setOpportunities(rows);
+    const { data: events, error: eventError } = await supabase
+      .from('opportunity_verification_events')
+      .select('id,opportunity_id,reviewed_at,provider_status,new_verification_status,action,evidence_note,evidence_url')
+      .order('reviewed_at', { ascending: false })
+      .limit(20);
+    if (eventError) throw eventError;
+    const titles = new Map(rows.map((row) => [row.id, row.title]));
+    setVerificationEvents((events || []).map((event) => ({
+      ...event,
+      opportunity_title: titles.get(event.opportunity_id) || 'Opportunity listing',
+    })));
   }, [supabase]);
 
   const loadApplications = useCallback(async () => {
@@ -310,12 +326,32 @@ export default function AdminCentre({ supabase }) {
     try {
       let request;
       if (editingId) {
-        request = await supabase.from('opportunities').update(payload).eq('id', editingId);
+        request = await supabase.from('opportunities').update(payload).eq('id', editingId).select('id').maybeSingle();
       } else {
-        request = await supabase.from('opportunities').insert(payload);
+        request = await supabase.from('opportunities').insert(payload).select('id').single();
       }
 
       if (request.error) throw request.error;
+      const savedId = request.data?.id || editingId;
+      if (savedId && (providerReviewConfirmed || needsFreshSourceReview)) {
+        const { data: authData } = await supabase.auth.getUser();
+        const eventProviderStatus = ({ not_accepting: 'closed', paused: 'conflicting' })[payload.provider_status] || payload.provider_status;
+        const { error: auditError } = await supabase.from('opportunity_verification_events').insert({
+          opportunity_id: savedId,
+          reviewer_id: authData?.user?.id || null,
+          previous_verification_status: existingListing?.verification_status || null,
+          new_verification_status: payload.verification_status,
+          provider_status: eventProviderStatus,
+          source_url: payload.source_url,
+          application_url: payload.application_url,
+          deadline_snapshot: payload.deadline,
+          deadline_timezone: existingListing?.deadline_timezone || null,
+          evidence_url: payload.source_url,
+          evidence_note: payload.verification_notes || 'Administrator confirmed a manual provider/source review.',
+          action: needsFreshSourceReview ? 'verified' : 'provider_contacted',
+        });
+        if (auditError) console.warn('GDWA verification audit could not be recorded:', auditError.message);
+      }
       resetForm();
       notifySuccess(editingId ? 'Opportunity details updated.' : 'Opportunity created successfully.');
       await loadOpportunities();
@@ -651,7 +687,27 @@ export default function AdminCentre({ supabase }) {
               </div>
             ) : <p className="gdwa-review-clear">No verified published opportunities are due to close within the next 7 days.</p>}
           </div>
-          <p className="gdwa-admin-footnote">This queue is generated from saved listing fields and deadlines. It does not contact providers or confirm live availability automatically. Closing-soon warnings are calculated from the recorded deadline and do not independently confirm that a provider is still accepting applications.</p>
+          <div className="gdwa-closing-soon gdwa-verification-history">
+            <div className="gdwa-closing-soon-heading">
+              <strong>Recent verification activity</strong>
+              <span>{verificationEvents.length} latest administrator checks</span>
+            </div>
+            {verificationEvents.length ? (
+              <div className="gdwa-review-items">
+                {verificationEvents.map((event) => (
+                  <article className="gdwa-review-item" key={event.id}>
+                    <div className="gdwa-review-item-main">
+                      <strong>{event.opportunity_title}</strong>
+                      <small>{formatDate(event.reviewed_at)} · Provider: {statusLabel(event.provider_status)} · Verification: {statusLabel(event.new_verification_status)}</small>
+                      <p>{event.evidence_note || 'Manual review recorded.'}</p>
+                    </div>
+                    {event.evidence_url && <div className="gdwa-review-item-actions"><a href={event.evidence_url} target="_blank" rel="noreferrer">Evidence source ↗</a></div>}
+                  </article>
+                ))}
+              </div>
+            ) : <p className="gdwa-review-clear">No administrator verification events have been recorded yet.</p>}
+          </div>
+          <p className="gdwa-admin-footnote">The queue uses saved deadlines and scheduled review dates. It does not contact providers or independently confirm live availability. Each manual verification decision is recorded in the administrator audit history.</p>
         </section>
       )}
 
