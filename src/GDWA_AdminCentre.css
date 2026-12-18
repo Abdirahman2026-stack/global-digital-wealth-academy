@@ -232,3 +232,28 @@
 .gdwa-notification-history p{margin:8px 0 0;font-size:10px}
 .gdwa-notification-overdue{display:block;margin-top:12px;color:#9b3030;font-size:10px;font-weight:800}
 @media(max-width:650px){.gdwa-notification-centre{padding:14px}.gdwa-notification-heading{display:block}.gdwa-notification-heading button{margin-top:12px;width:100%}.gdwa-notification-stats{gap:7px}.gdwa-notification-stats div{padding:10px}.gdwa-notification-stats strong{font-size:21px}.gdwa-notification-card-top{display:block}.gdwa-notification-status{display:inline-block;margin-top:10px}.gdwa-notification-fields{grid-template-columns:1fr}.gdwa-notification-fields .gdwa-notification-note{grid-column:auto}.gdwa-notification-actions button{flex:1}}
+
+
+/* GDWA administrator email notification settings and delivery log */
+.gdwa-email-settings,.gdwa-email-log{margin:18px 0;padding:16px;background:#fff;border:1px solid #e2e6eb}
+.gdwa-email-settings-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-bottom:12px}
+.gdwa-email-settings-head strong{font:800 13px Manrope,sans-serif;color:#14243a}
+.gdwa-email-settings-head p{font-size:11px;color:#68788c;margin:5px 0 0}
+.gdwa-email-config-note{font-size:10px;font-weight:800;color:#8a5b14;background:#fff2dd;padding:7px 9px;white-space:nowrap}
+.gdwa-email-pref-row{display:grid;grid-template-columns:minmax(180px,1fr) 2fr auto;gap:12px;align-items:center;padding:12px 0;border-top:1px solid #edf0f3}
+.gdwa-email-address{font-size:10px;font-weight:800;color:#34465a}
+.gdwa-email-address input{display:block;width:100%;margin-top:6px;padding:10px;border:1px solid #dce2e9;font-size:11px;color:#17283d;min-width:0}
+.gdwa-email-checks{display:flex;gap:10px;flex-wrap:wrap}
+.gdwa-email-checks label{display:flex;align-items:center;gap:5px;font-size:10px;color:#46576b}
+.gdwa-email-checks input{accent-color:#a27b3d}
+.gdwa-email-log-list{display:grid;gap:0}
+.gdwa-email-log-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 0;border-top:1px solid #edf0f3}
+.gdwa-email-log-row div{min-width:0}
+.gdwa-email-log-row strong,.gdwa-email-log-row span,.gdwa-email-log-row small{display:block;font-size:10px;overflow-wrap:anywhere}
+.gdwa-email-log-row strong{color:#26384c;text-transform:capitalize}
+.gdwa-email-log-row div span{color:#748195;margin-top:4px}
+.gdwa-email-log-row small{color:#a13a3a;margin-top:4px}
+.gdwa-email-log-status{padding:5px 8px;background:#eef1f5;color:#536477;text-transform:capitalize;font-weight:800;white-space:nowrap}
+.gdwa-email-log-status.email-sent{background:#eaf5ef;color:#286444}
+.gdwa-email-log-status.email-failed{background:#fff0ef;color:#a13a3a}
+@media(max-width:700px){.gdwa-email-pref-row{grid-template-columns:1fr}.gdwa-email-pref-row>button{width:100%}.gdwa-email-settings-head{display:block}.gdwa-email-config-note{display:inline-block;margin-top:10px}.gdwa-email-checks{display:grid;grid-template-columns:1fr 1fr}.gdwa-email-log-row{align-items:flex-start}}
