@@ -100,6 +100,7 @@ export default function AdminCentre({ supabase }) {
   const [opportunities, setOpportunities] = useState([]);
   const [verificationEvents, setVerificationEvents] = useState([]);
   const [monitoringAlerts, setMonitoringAlerts] = useState([]);
+  const [sourceChecks, setSourceChecks] = useState([]);
   const [applications, setApplications] = useState([]);
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -158,6 +159,16 @@ export default function AdminCentre({ supabase }) {
     setMonitoringAlerts((alerts || []).map((alert) => ({
       ...alert,
       opportunity_title: titles.get(alert.opportunity_id) || 'Opportunity listing',
+    })));
+    const { data: checks, error: checksError } = await supabase
+      .from('opportunity_source_checks')
+      .select('id,opportunity_id,source_kind,checked_url,checked_at,http_status,source_signal,signal_detail,changed_since_last_check,duration_ms')
+      .order('checked_at', { ascending: false })
+      .limit(30);
+    if (checksError) throw checksError;
+    setSourceChecks((checks || []).map((check) => ({
+      ...check,
+      opportunity_title: titles.get(check.opportunity_id) || 'Opportunity listing',
     })));
   }, [supabase]);
 
@@ -664,6 +675,10 @@ export default function AdminCentre({ supabase }) {
                     provider_recheck_due: 'Provider recheck overdue',
                     provider_unconfirmed: 'Provider availability unconfirmed',
                     verification_stale: 'Source verification stale',
+                    source_http_error: 'Official source returned an error',
+                    source_content_changed: 'Official source content changed',
+                    source_review_candidate: 'Possible application closure detected',
+                    source_fetch_failed: 'Official source could not be checked',
                   };
                   return (
                     <article className="gdwa-review-item" key={alert.id}>
@@ -729,6 +744,31 @@ export default function AdminCentre({ supabase }) {
               </div>
             ) : <p className="gdwa-review-clear">No verified published opportunities are due to close within the next 7 days.</p>}
           </div>
+          <div className="gdwa-closing-soon gdwa-source-check-history">
+            <div className="gdwa-closing-soon-heading">
+              <strong>External source checks</strong>
+              <span>{sourceChecks.length} latest automated checks · daily at 9:00 a.m. EAT</span>
+            </div>
+            {sourceChecks.length ? (
+              <div className="gdwa-review-items">
+                {sourceChecks.map((check) => (
+                  <article className="gdwa-review-item" key={check.id}>
+                    <div className="gdwa-review-item-main">
+                      <span className={`gdwa-review-priority ${['possible_closed','http_error','redirect_review','fetch_failed'].includes(check.source_signal) ? 'priority-0' : check.changed_since_last_check ? 'priority-1' : 'priority-2'}`}>
+                        {statusLabel(check.source_signal)}
+                      </span>
+                      <strong>{check.opportunity_title}</strong>
+                      <small>{check.source_kind === 'provider_source' ? 'Provider source' : 'Application page'} · {formatDate(check.checked_at)} · HTTP {check.http_status ?? 'not available'}</small>
+                      <p>{check.signal_detail}{check.changed_since_last_check ? ' Page content differs from the previous check; review the changes.' : ''}</p>
+                    </div>
+                    <div className="gdwa-review-item-actions">
+                      <a href={check.checked_url} target="_blank" rel="noreferrer">Open checked source ↗</a>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : <p className="gdwa-review-clear">No external source checks have completed yet. The first scheduled run is pending.</p>}
+          </div>
           <div className="gdwa-closing-soon gdwa-verification-history">
             <div className="gdwa-closing-soon-heading">
               <strong>Recent verification activity</strong>
@@ -749,7 +789,7 @@ export default function AdminCentre({ supabase }) {
               </div>
             ) : <p className="gdwa-review-clear">No administrator verification events have been recorded yet.</p>}
           </div>
-          <p className="gdwa-admin-footnote">The queue uses saved deadlines and scheduled review dates. It does not contact providers or independently confirm live availability. Each manual verification decision is recorded in the administrator audit history.</p>
+          <p className="gdwa-admin-footnote">External checks retrieve the saved provider and application URLs, record HTTP responses and detect possible page changes or closure wording. They do not automatically change provider status, verification status, deadlines or publication. Every candidate requires administrator review. Manual decisions are retained in the audit history.</p>
         </section>
       )}
 
