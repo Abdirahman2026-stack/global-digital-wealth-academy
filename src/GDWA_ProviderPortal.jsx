@@ -3,7 +3,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 const TYPES = ['job','internship','scholarship','training','funding','project','volunteering','other'];
 const ORG_TYPES = ['employer','nonprofit','government','educational','recruitment_agency','platform','other'];
 const blank = {organisation_name:'',contact_name:'',contact_email:'',contact_phone:'',organisation_website:'',organisation_type:'employer',opportunity_title:'',opportunity_type:'job',category:'',country:'Worldwide',description:'',eligibility_notes:'',application_url:'',official_source_url:'',deadline:'',fee_disclosure:'No fee stated; provider must confirm all costs and disclose them clearly.',provider_evidence:''};
-const label = (v='') => String(v).replaceAll('_',' ').replace(/\\b\\w/g,c=>c.toUpperCase());
+const label = (v='') => String(v).replaceAll('_',' ').replace(/\b\w/g,c=>c.toUpperCase());
 const secure = v => {try {const u=new URL(v);return u.protocol==='https:'&&!!u.hostname;} catch{return false;}};
 const fieldStyle={width:'100%',padding:'12px',border:'1px solid #d9deea',borderRadius:9,font:'inherit',boxSizing:'border-box',background:'#fff',color:'#17223c'};
 const fieldLabel={display:'block',fontWeight:650,fontSize:13,marginBottom:6,color:'#26334e'};
@@ -51,7 +51,7 @@ export default function GDWAProviderPortal({supabase,session,profile,isAdmin}){
  async function createUnpublishedDraft(row){
   if(!isAdmin||row.status!=='approved'||row.published_opportunity_id)return;
   setBusyDraft(row.id);setError('');setNotice('');
-  const slugBase=(row.opportunity_title||'provider-opportunity').toLowerCase().normalize('NFKD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,130)||'provider-opportunity';
+  const slugBase=(row.opportunity_title||'provider-opportunity').toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,130)||'provider-opportunity';
   const draft={
    title:row.opportunity_title,slug:slugBase+'-'+row.id.slice(0,8),description:row.description,category:(row.category||'General').trim(),
    opportunity_type:row.opportunity_type,country:row.country||'Worldwide',application_url:row.application_url,
@@ -65,7 +65,7 @@ export default function GDWAProviderPortal({supabase,session,profile,isAdmin}){
   if(insertError){setBusyDraft('');setError(insertError.message);return;}
   const note='Unpublished opportunity draft created for administrator verification. It is not visible in the public Opportunities Hub.';
   const oldNotes=row.admin_notes||'';
-  const {error:updateError}=await supabase.from('gdwa_provider_submissions').update({published_opportunity_id:created.id,admin_notes:[oldNotes,note].filter(Boolean).join('\\n\\n'),updated_at:new Date().toISOString()}).eq('id',row.id).eq('status','approved');
+  const {error:updateError}=await supabase.from('gdwa_provider_submissions').update({published_opportunity_id:created.id,admin_notes:[oldNotes,note].filter(Boolean).join('\n\n'),updated_at:new Date().toISOString()}).eq('id',row.id).eq('status','approved');
   setBusyDraft('');
   if(updateError){setError('Draft was created but its submission link could not be saved. Contact support before retrying. '+updateError.message);await load();return;}
   setNotice('Unpublished opportunity draft created. It remains hidden from the public until an administrator verifies and publishes it from the Opportunity Management Centre.');
