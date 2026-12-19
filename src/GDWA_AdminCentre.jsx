@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import NotificationCentre from './GDWA_NotificationCentre';
+import GDWARevenueCentre from './GDWA_RevenueCentre';
 
 const APPLICATION_STATUSES = ['submitted', 'reviewing', 'approved', 'rejected'];
 
@@ -690,6 +691,7 @@ export default function AdminCentre({ supabase }) {
           ['applications', 'Applications'],
           ['notifications', 'Notifications'],
           ['members', 'Members'],
+          ['revenue', 'Revenue & Business'],
 
         ].map(([key, label]) => (
           <button
@@ -718,6 +720,7 @@ export default function AdminCentre({ supabase }) {
             {activeTab === 'applications' && 'Application review'}
             {activeTab === 'notifications' && 'Administrator notifications'}
             {activeTab === 'members' && 'Member register'}
+            {activeTab === 'revenue' && 'Revenue & Business Management'}
           </h3>
           <p className="gdwa-admin-footnote">
             {activeTab === 'opportunities' && `${opportunities.length} listings · ${publishedCount} marked as published`}
@@ -725,6 +728,7 @@ export default function AdminCentre({ supabase }) {
             {activeTab === 'applications' && `${applications.length} applications · ${pendingCount} awaiting review`}
             {activeTab === 'notifications' && 'Review monitoring alerts, assign owners and document resolutions'}
             {activeTab === 'members' && `${members.length} member profiles`}
+            {activeTab === 'revenue' && 'Membership pricing · affiliate partnerships · employer packages · financial records'}
           </p>
         </div>
         <div className="gdwa-admin-actions">
@@ -734,7 +738,7 @@ export default function AdminCentre({ supabase }) {
         </div>
       </div>
 
-      {activeTab !== 'notifications' && activeTab !== 'discovery' && <label className="gdwa-admin-search">
+      {activeTab !== 'notifications' && activeTab !== 'discovery' && activeTab !== 'revenue' && <label className="gdwa-admin-search">
         Search this register
         <input
           type="search"
@@ -1070,6 +1074,8 @@ export default function AdminCentre({ supabase }) {
       )}
 
       {activeTab === 'notifications' && <NotificationCentre supabase={supabase} notify={notifyNotification} />}
+
+      {activeTab === 'revenue' && <GDWARevenueCentre supabase={supabase} />}
 
       {activeTab === 'members' && (
         loading ? <p>Loading member profiles…</p> : filteredMembers.length ? (
