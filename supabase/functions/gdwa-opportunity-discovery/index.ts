@@ -5,8 +5,20 @@ const SERVICE_KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const MAX_FEED_BYTES = 1_000_000;
 const TIMEOUT_MS = 12_000;
 
-function json(data: unknown, status = 200) {
-  return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });
+function corsHeaders(req: Request) {
+  const origin = req.headers.get("origin") || "";
+  const allowed = origin === "https://global-digital-wealth-academy.vercel.app" ||
+    (origin.startsWith("https://") && origin.endsWith("-infomcsjc-7477.vercel.app"));
+  return {
+    ...(allowed ? { "Access-Control-Allow-Origin": origin } : {}),
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-gdwa-monitor-key",
+    "Access-Control-Max-Age": "86400",
+    "Vary": "Origin",
+  };
+}
+function json(data: unknown, status = 200, req?: Request) {
+  return new Response(JSON.stringify(data), { status, headers: { "Content-Type": "application/json", "Cache-Control": "no-store", ...(req ? corsHeaders(req) : {}) } });
 }
 async function db(path: string, init: RequestInit = {}) {
   const response = await fetch(`${PROJECT_URL}/rest/v1/${path}`, {
@@ -108,9 +120,15 @@ async function authorized(req: Request) {
   return rows?.[0]?.role === "admin";
 }
 Deno.serve(async (req: Request) => {
-  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405);
+  if (req.method === "OPTIONS") {
+    const origin = req.headers.get("origin") || "";
+    const allowed = origin === "https://global-digital-wealth-academy.vercel.app" ||
+      (origin.startsWith("https://") && origin.endsWith("-infomcsjc-7477.vercel.app"));
+    return new Response(allowed ? "ok" : "Origin not allowed", { status: allowed ? 204 : 403, headers: corsHeaders(req) });
+  }
+  if (req.method !== "POST") return json({ error: "Method not allowed" }, 405, req);
   try {
-    if (!PROJECT_URL || !SERVICE_KEY || !(await authorized(req))) return json({ error: "Administrator authorization required." }, 401);
+    if (!PROJECT_URL || !SERVICE_KEY || !(await authorized(req))) return json({ error: "Administrator authorization required." }, 401, req);
     const sources = await db("gdwa_discovery_sources?select=*&enabled=eq.true&order=last_checked_at.asc.nullsfirst&limit=40");
     const summary = { sources_checked: 0, items_seen: 0, candidates_created_or_refreshed: 0, skipped: 0, errors: [] as string[] };
     for (const source of sources || []) {
@@ -168,8 +186,8 @@ Deno.serve(async (req: Request) => {
         await db(`gdwa_discovery_sources?id=eq.${source.id}`, { method: "PATCH", headers: { Prefer: "return=minimal" }, body: JSON.stringify({ last_checked_at: new Date().toISOString(), last_status: "error", last_error: message, updated_at: new Date().toISOString() }) });
       }
     }
-    return json({ success: true, ...summary, completed_at: new Date().toISOString() });
+    return json({ success: true, ...summary, completed_at: new Date().toISOString() }, 200, req);
   } catch (error) {
-    return json({ error: error instanceof Error ? error.message : "Unexpected discovery error" }, 500);
+    return json({ error: error instanceof Error ? error.message : "Unexpected discovery error" }, 500, req);
   }
 });
