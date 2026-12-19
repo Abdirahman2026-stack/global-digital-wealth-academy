@@ -37,7 +37,7 @@ function decode(value: string) {
 }
 function tag(block: string, names: string[]) {
   for (const name of names) {
-    const match = block.match(new RegExp(`<(?:[\\w-]+:)?${name}\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w-]+:)?${name}\\s*>`, "i"));
+    const match = block.match(new RegExp(`<(?:[\\w-]+:)?${name}\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w-]+:)?${name}\\s*>`, "i"));
     if (match?.[1]) return decode(match[1]);
   }
   return "";
@@ -61,7 +61,7 @@ function inferCategory(title: string, summary: string, pillars: string[]) {
 }
 function groupingKey(title: string, summary: string) {
  const text = title + " " + summary;
- const patterns = [/\bJob ID\\s*[:#]?\\s*(\\d{4,})\b/i, /\bVacancy(?: no\\.?| number)?\\s*[:#]?\\s*([A-Z0-9/.-]{5,})\b/i, /\bNo\\.?\\s+du\\s+poste\\s*[:#]?\\s*([A-Z0-9/.-]{5,})\b/i, /\bNúmero de la vacante\\s*[:#]?\\s*([A-Z0-9/.-]{5,})\b/i];
+ const patterns = [/\bJob ID\s*[:#]?\s*(\d{4,})\b/i, /\bVacancy(?: no\.?| number)?\s*[:#]?\s*([A-Z0-9/.-]{5,})\b/i, /\bNo\.?\s+du\s+poste\s*[:#]?\s*([A-Z0-9/.-]{5,})\b/i, /\bNúmero de la vacante\s*[:#]?\s*([A-Z0-9/.-]{5,})\b/i];
  for (const pattern of patterns) { const m = text.match(pattern); if (m?.[1]) return "ilo:" + m[1].toLowerCase().replace(/[^a-z0-9]/g, ""); }
  return "";
 }
