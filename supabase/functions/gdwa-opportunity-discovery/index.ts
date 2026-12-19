@@ -137,7 +137,7 @@ Deno.serve(async (req: Request) => {
           const hash = await sha(`${title.toLowerCase()}|${url}`);
           const group = groupingKey(title, textContent);
           const existing = await db(`opportunities?select=id&or=(source_url.eq.${encodeURIComponent(url)},application_url.eq.${encodeURIComponent(url)})&limit=1`);
-          const grouped = group ? await db(`gdwa_discovered_candidates?select=id&grouping_key=eq.${encodeURIComponent(group)}&order=first_seen_at.asc&limit=1`) : [];
+          const grouped = group ? await db(`gdwa_discovered_candidates?select=id&grouping_key=eq.${encodeURIComponent(group)}&canonical_url=neq.${encodeURIComponent(url)}&order=first_seen_at.asc&limit=1`) : [];
           const duplicateCandidate = (grouped || []).find((row: { id: string }) => row.id);
           const country = source.country_scope || "Worldwide";
           const payload: Record<string, unknown> = {
