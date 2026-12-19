@@ -9,7 +9,7 @@ import './GDWA_AdminCentre.css';
 
 const url=import.meta.env.VITE_SUPABASE_URL,key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY;
 const sb=url&&key?createClient(url,key):null;
-const pillars=[['01','Freelancing & Remote Work','Find clients, remote roles and project-based work.'],['02','Digital Marketing','Build an audience, promote brands and grow online.'],['03','AI Business Centre','Use practical AI tools to work smarter and create.'],['04','Affiliate Marketplace','Explore partnerships, referrals and commissions.'],['05','Entrepreneurship','Turn ideas into digital products and services.'],['06','Investment Education','Learn about markets, risk and long-term principles.']];
+const pillars=[['01','Freelancing & Remote Work','Find clients, remote roles and project-based work.'],['02','Digital Marketing','Build an audience, promote brands and grow online.'],['03','AI Business Centre','Use practical AI tools to work smarter and create.'],['04','Affiliate Marketplace','Explore partnerships, referrals and commissions.'],['05','Entrepreneurship','Turn ideas into digital products and services.'],['06','Investment Education','Learn about markets, risk and long-term principles.'],['07','Global Careers & Employment','Explore verified career openings, internships and professional roles.']];
 
 function getOpportunityPillar(opportunity={}) {
  const source=[opportunity.category,opportunity.title,opportunity.company].filter(Boolean).join(' ').toLowerCase();
@@ -18,7 +18,8 @@ function getOpportunityPillar(opportunity={}) {
  if(/affiliate|referral partner|commission programme|commission program/.test(source))return 'Affiliate Marketplace';
  if(/investment|financial literacy|stock market|capital market|trading education/.test(source))return 'Investment Education';
  if(/nyota|agpo|huduma|whitebox|innovation challenge|business grant|entrepreneur|enterprise development|startup/.test(source))return 'Entrepreneurship';
- if(/ajira|freelanc|remote work|online volunteer|volunteer assignment|internship|digital skills|online work|project-based/.test(source))return 'Freelancing & Remote Work';
+ if(/ajira|freelanc|remote work|online volunteer|volunteer assignment|digital skills|online work|project-based/.test(source))return 'Freelancing & Remote Work';
+ if(/job|career|employment|vacancy|officer|coordinator|manager|assistant|specialist|driver|consultant|technical officer/.test(source))return 'Global Careers & Employment';
  const category=String(opportunity.category||'').toLowerCase();
  if(/ai|data/.test(category))return 'AI Business Centre';
  if(/communications|media|marketing/.test(category))return 'Digital Marketing';
