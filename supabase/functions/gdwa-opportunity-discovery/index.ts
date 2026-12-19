@@ -49,16 +49,35 @@ function canonical(raw: string) {
   return u.toString().replace(/\/$/, "");
 }
 function inferCategory(title: string, summary: string, pillars: string[]) {
- const t = title.toLowerCase();
+ const t = title.toLowerCase(), all = (title + " " + summary).toLowerCase();
  if (/affiliate|publisher|referral|commission/.test(t)) return "Affiliate Marketplace";
  if (/investment|investor|financial literacy|finance course/.test(t)) return "Investment Education";
- if (/grant|funding|startup|entrepreneur|business support|innovation/.test(t)) return "Entrepreneurship";
- if (/artificial intelligence|\bai\b|data annotat|machine learning|\bnlp\b|voice recording|speech contributor/.test(t)) return "AI Business Centre";
- if (/marketing|communications|social media|content creator|media officer/.test(t)) return "Digital Marketing";
- if (/freelanc|remote|intern|volunteer|consultant|job|career|work|information technology|programme officer|driver/.test(t)) return "Freelancing & Remote Work";
- const s = summary.toLowerCase();
- if (/grant|funding|startup|entrepreneur|business support|innovation/.test(s)) return "Entrepreneurship";
+ if (/grant|funding|startup|entrepreneur|business support|innovation/.test(all)) return "Entrepreneurship";
+ if (/artificial intelligence|\bai\b|data annotat|machine learning|\bnlp\b|voice recording|speech contributor|information technology manager|ict manager|software engineer|data scientist/.test(all)) return "AI Business Centre";
+ if (/marketing|communications|social media|content creator|media officer|communication officer/.test(t)) return "Digital Marketing";
+ if (/freelanc|remote|work from home|home-based|online work|virtual assistant/.test(all)) return "Freelancing & Remote Work";
+ if (/intern|volunteer|consultant|job|career|work|programme officer|driver|coordinator|technical officer|assistant/.test(t)) return "Freelancing & Remote Work";
  return pillars?.[0] || "Freelancing & Remote Work";
+}
+function groupingKey(title: string, summary: string) {
+ const text = title + " " + summary;
+ const patterns = [/\bJob ID\s*[:#]?\s*(\d{4,})\b/i, /\bVacancy(?: no\.?| number)?\s*[:#]?\s*([A-Z0-9/.-]{5,})\b/i, /\bNo\.?\s+du\s+poste\s*[:#]?\s*([A-Z0-9/.-]{5,})\b/i, /\bNúmero de la vacante\s*[:#]?\s*([A-Z0-9/.-]{5,})\b/i];
+ for (const pattern of patterns) { const m = text.match(pattern); if (m?.[1]) return "ilo:" + m[1].toLowerCase().replace(/[^a-z0-9]/g, ""); }
+ return "";
+}
+function inferWorkMode(title: string, summary: string) {
+ const text = (title + " " + summary).toLowerCase();
+ if (/fully remote|100% remote|remote position|remote work|home-based|home based|work from home/.test(text)) return "remote";
+ if (/hybrid|partly remote/.test(text)) return "hybrid";
+ if (/on-site|onsite|office-based|based in|duty station|location:|lieu d'affectation|lugar de destino/.test(text)) return "on-site";
+ return "not specified";
+}
+function inferEligibility(title: string, summary: string, country: string) {
+ const text = (title + " " + summary).toLowerCase();
+ if (/only (?:be )?(?:a )?(?:citizen|national|resident)s? of|must be (?:a )?(?:citizen|national|resident)|only nationals|only ugandan|only kenyan|only offer a contract to persons who are|local recruitment and eligibility criteria/.test(text)) return "restricted_nationality_or_local";
+ if (/external candidates|international applicants|worldwide|all nationalities/.test(text)) return "international_or_external";
+ if (country && country.toLowerCase() !== "worldwide") return "location_specific_review";
+ return "not assessed";
 }
 function parseItems(xml: string) {
   const blocks = [...xml.matchAll(/<(item|entry)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi)].map((m) => m[2]);
@@ -116,14 +135,22 @@ Deno.serve(async (req: Request) => {
           const title = item.title.slice(0, 220);
           const textContent = item.summary.slice(0, 5000);
           const hash = await sha(`${title.toLowerCase()}|${url}`);
+          const group = groupingKey(title, textContent);
           const existing = await db(`opportunities?select=id&or=(source_url.eq.${encodeURIComponent(url)},application_url.eq.${encodeURIComponent(url)})&limit=1`);
+          const grouped = group ? await db(`gdwa_discovered_candidates?select=id&grouping_key=eq.${encodeURIComponent(group)}&canonical_url=neq.${encodeURIComponent(url)}&order=first_seen_at.asc&limit=1`) : [];
+          const duplicateCandidate = (grouped || []).find((row: { id: string }) => row.id);
+          const country = source.country_scope || "Worldwide";
           const payload: Record<string, unknown> = {
             source_id: source.id, title, provider: source.name, summary: textContent || null,
             source_url: url, application_url: url, canonical_url: url,
             category: inferCategory(title, textContent, source.pillars || []),
-            country: source.country_scope || "Worldwide", evidence: textContent.slice(0, 1200) || null,
-            content_hash: hash, last_seen_at: new Date().toISOString(),
+            country, evidence: textContent.slice(0, 1200) || null,
+            content_hash: hash, grouping_key: group || null,
+            work_mode: inferWorkMode(title, textContent),
+            eligibility_flag: inferEligibility(title, textContent, country),
+            last_seen_at: new Date().toISOString(),
             ...(existing?.[0]?.id ? { status: "duplicate", duplicate_opportunity_id: existing[0].id } : {}),
+            ...(!existing?.[0]?.id && duplicateCandidate ? { status: "duplicate", duplicate_candidate_id: duplicateCandidate.id } : {}),
           };
           const rows = await db("gdwa_discovered_candidates?on_conflict=canonical_url", {
             method: "POST",
