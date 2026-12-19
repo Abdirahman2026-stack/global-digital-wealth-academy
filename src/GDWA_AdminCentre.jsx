@@ -103,6 +103,7 @@ export default function AdminCentre({ supabase }) {
   const [monitoringAlerts, setMonitoringAlerts] = useState([]);
   const [sourceChecks, setSourceChecks] = useState([]);
   const [applications, setApplications] = useState([]);
+  const [applicationEvents, setApplicationEvents] = useState([]);
   const [members, setMembers] = useState([]);
   const [discoverySources, setDiscoverySources] = useState([]);
   const [discoveryCandidates, setDiscoveryCandidates] = useState([]);
@@ -194,6 +195,12 @@ export default function AdminCentre({ supabase }) {
     if (requestError) throw requestError;
 
     const applicationRows = data || [];
+    const applicationIds = applicationRows.map((row) => row.id).filter(Boolean);
+    if (applicationIds.length) {
+      const { data: history, error: historyError } = await supabase.from('opportunity_application_events').select('id,application_id,event_type,previous_status,new_status,note,created_at').in('application_id', applicationIds).order('created_at', { ascending: false });
+      if (historyError) throw historyError;
+      setApplicationEvents(history || []);
+    } else setApplicationEvents([]);
     const userIds = [...new Set(applicationRows.map((row) => row.user_id).filter(Boolean))];
     const opportunityIds = [...new Set(applicationRows.map((row) => row.opportunity_id).filter(Boolean))];
 
@@ -1037,6 +1044,7 @@ export default function AdminCentre({ supabase }) {
                     <td>{formatDate(row.reviewed_at)}</td>
                     <td>{formatDate(row.decision_at)}</td>
                     <td>
+                      <details className="gdwa-application-history"><summary>View history ({applicationEvents.filter((event) => event.application_id === row.id).length})</summary><ol>{applicationEvents.filter((event) => event.application_id === row.id).map((event) => <li key={event.id}><strong>{statusLabel(event.event_type)}</strong><small>{formatDate(event.created_at)}</small>{event.previous_status && event.new_status && <small>{statusLabel(event.previous_status)} → {statusLabel(event.new_status)}</small>}{event.note && <p>{event.note}</p>}</li>)}</ol></details>
                       <div className="gdwa-review-note-editor">
                         <textarea
                           rows="3"
