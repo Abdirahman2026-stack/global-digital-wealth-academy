@@ -104,6 +104,10 @@ export default function AdminCentre({ supabase }) {
   const [sourceChecks, setSourceChecks] = useState([]);
   const [applications, setApplications] = useState([]);
   const [members, setMembers] = useState([]);
+  const [discoverySources, setDiscoverySources] = useState([]);
+  const [discoveryCandidates, setDiscoveryCandidates] = useState([]);
+  const [discoveryRunning, setDiscoveryRunning] = useState(false);
+  const [sourceForm, setSourceForm] = useState({ name: '', feed_url: '', pillars: 'Freelancing & Remote Work', country_scope: 'Worldwide', cadence_hours: 24 });
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
@@ -226,6 +230,13 @@ export default function AdminCentre({ supabase }) {
     })));
   }, [supabase]);
 
+  const loadDiscovery = useCallback(async () => {
+    if (!supabase) return;
+    const [{ data: sources, error: sourceError }, { data: candidates, error: candidateError }] = await Promise.all([supabase.from('gdwa_discovery_sources').select('*').order('created_at', { ascending: false }).limit(100), supabase.from('gdwa_discovered_candidates').select('*').order('last_seen_at', { ascending: false }).limit(200)]);
+    if (sourceError) throw sourceError; if (candidateError) throw candidateError;
+    setDiscoverySources(sources || []); setDiscoveryCandidates(candidates || []);
+  }, [supabase]);
+
   const loadMembers = useCallback(async () => {
     if (!supabase) return;
     const { data, error: requestError } = await supabase
@@ -245,12 +256,13 @@ export default function AdminCentre({ supabase }) {
       if (activeTab === 'opportunities') await loadOpportunities();
       if (activeTab === 'applications') await loadApplications();
       if (activeTab === 'members') await loadMembers();
+      if (activeTab === 'discovery') await loadDiscovery();
     } catch (requestError) {
       notifyError(requestError.message);
     } finally {
       setLoading(false);
     }
-  }, [activeTab, loadApplications, loadMembers, loadOpportunities]);
+  }, [activeTab, loadApplications, loadMembers, loadOpportunities, loadDiscovery]);
 
   useEffect(() => {
     refreshActiveTab();
@@ -442,6 +454,64 @@ export default function AdminCentre({ supabase }) {
     }
   }
 
+
+  async function addDiscoverySource(event) {
+    event.preventDefault();
+    if (!sourceForm.name.trim() || !isSecureHttpUrl(sourceForm.feed_url)) return notifyError('Enter a source name and a valid HTTPS RSS or Atom feed URL.');
+    setSaving(true);
+    try {
+      const { error: requestError } = await supabase.from('gdwa_discovery_sources').insert({ name: sourceForm.name.trim(), feed_url: sourceForm.feed_url.trim(), source_type: 'rss', pillars: [sourceForm.pillars], country_scope: sourceForm.country_scope.trim() || 'Worldwide', cadence_hours: Number(sourceForm.cadence_hours) || 24, enabled: true });
+      if (requestError) throw requestError;
+      setSourceForm({ name: '', feed_url: '', pillars: 'Freelancing & Remote Work', country_scope: 'Worldwide', cadence_hours: 24 });
+      notifySuccess('Trusted feed source added and enabled. Its first scan can now run.'); await loadDiscovery();
+    } catch (requestError) { notifyError(requestError.message); } finally { setSaving(false); }
+  }
+  async function toggleDiscoverySource(source) {
+    setSaving(true);
+    try {
+      const { error: requestError } = await supabase.from('gdwa_discovery_sources').update({ enabled: !source.enabled, updated_at: new Date().toISOString() }).eq('id', source.id);
+      if (requestError) throw requestError;
+      notifySuccess(source.enabled ? 'Discovery source paused.' : 'Discovery source enabled.'); await loadDiscovery();
+    } catch (requestError) { notifyError(requestError.message); } finally { setSaving(false); }
+  }
+  async function runDiscovery() {
+    setDiscoveryRunning(true); setError(''); setNotice('');
+    try {
+      const { data, error: invokeError } = await supabase.functions.invoke('gdwa-opportunity-discovery', { body: {} });
+      if (invokeError) throw invokeError; if (data?.error) throw new Error(data.error);
+      notifySuccess('Discovery run completed: ' + (data.sources_checked || 0) + ' sources checked, ' + (data.candidates_created_or_refreshed || 0) + ' candidates created or refreshed.');
+      await loadDiscovery();
+    } catch (requestError) { notifyError(requestError.message || 'Discovery could not be completed.'); } finally { setDiscoveryRunning(false); }
+  }
+  async function createDraftFromCandidate(candidate) {
+    if (candidate.status === 'draft_created' || candidate.created_opportunity_id) return;
+    setSaving(true); setError(''); setNotice('');
+    try {
+      const slug = (candidate.title || 'discovered-opportunity').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 100) + '-' + candidate.id.slice(0, 8);
+      const description = (candidate.summary || 'Opportunity discovered from a monitored feed. Review the official source and complete eligibility and fee checks before publication.') + '\n\nGDWA discovery note: This is an automatically collected candidate, not a verified or confirmed open opportunity.';
+      const { data: listing, error: insertError } = await supabase.from('opportunities').insert({ title: candidate.title, slug, company: candidate.provider || 'Provider to verify', category: candidate.category || 'Freelancing & Remote Work', country: candidate.country || 'Worldwide', description, source_url: candidate.source_url, application_url: candidate.application_url || candidate.source_url, verification_status: 'unverified', provider_status: 'unknown', is_published: false, verification_notes: 'Discovered automatically. Review provider identity, eligibility, fees, deadline and direct application route before publication. Evidence: ' + (candidate.evidence || 'Feed item only.') }).select('id').single();
+      if (insertError) throw insertError;
+      const user = await supabase.auth.getUser();
+      const { error: updateError } = await supabase.from('gdwa_discovered_candidates').update({ status: 'draft_created', created_opportunity_id: listing.id, reviewed_at: new Date().toISOString(), reviewed_by: user.data.user?.id || null, review_note: 'Converted to an unpublished opportunity draft for administrator verification.' }).eq('id', candidate.id);
+      if (updateError) throw updateError;
+      await supabase.from('gdwa_discovery_events').insert({ candidate_id: candidate.id, event_type: 'draft_created', note: 'Created unpublished opportunity draft ' + listing.id + '.' });
+      notifySuccess('Candidate converted to an unpublished opportunity draft. It is not visible to members.');
+      await Promise.all([loadDiscovery(), loadOpportunities()]);
+    } catch (requestError) { notifyError(requestError.message); } finally { setSaving(false); }
+  }
+  async function rejectDiscoveryCandidate(candidate) {
+    const note = window.prompt('Reason for rejecting this discovered candidate (required):');
+    if (!note || !note.trim()) return;
+    setSaving(true);
+    try {
+      const user = await supabase.auth.getUser();
+      const { error: requestError } = await supabase.from('gdwa_discovered_candidates').update({ status: 'rejected', reviewed_at: new Date().toISOString(), reviewed_by: user.data.user?.id || null, review_note: note.trim() }).eq('id', candidate.id);
+      if (requestError) throw requestError;
+      await supabase.from('gdwa_discovery_events').insert({ candidate_id: candidate.id, event_type: 'rejected', note: note.trim() });
+      notifySuccess('Candidate rejected and recorded in the discovery register.'); await loadDiscovery();
+    } catch (requestError) { notifyError(requestError.message); } finally { setSaving(false); }
+  }
+
   async function updateApplicationStatus(application, nextStatus) {
     if (!APPLICATION_STATUSES.includes(nextStatus) || nextStatus === (application.status || 'submitted')) return;
 
@@ -607,6 +677,7 @@ export default function AdminCentre({ supabase }) {
       <div className="gdwa-admin-tabs" role="tablist" aria-label="Administration sections">
         {[
           ['opportunities', 'Opportunities'],
+          ['discovery', 'Discovery'],
           ['applications', 'Applications'],
           ['notifications', 'Notifications'],
           ['members', 'Members'],
@@ -634,12 +705,14 @@ export default function AdminCentre({ supabase }) {
         <div>
           <h3>
             {activeTab === 'opportunities' && 'Opportunity register'}
+            {activeTab === 'discovery' && 'Automated Opportunity Discovery'}
             {activeTab === 'applications' && 'Application review'}
             {activeTab === 'notifications' && 'Administrator notifications'}
             {activeTab === 'members' && 'Member register'}
           </h3>
           <p className="gdwa-admin-footnote">
             {activeTab === 'opportunities' && `${opportunities.length} listings · ${publishedCount} marked as published`}
+            {activeTab === 'discovery' && `${discoverySources.length} sources · ${discoveryCandidates.filter((item) => item.status === 'needs_review').length} candidates awaiting review`}
             {activeTab === 'applications' && `${applications.length} applications · ${pendingCount} awaiting review`}
             {activeTab === 'notifications' && 'Review monitoring alerts, assign owners and document resolutions'}
             {activeTab === 'members' && `${members.length} member profiles`}
@@ -652,7 +725,7 @@ export default function AdminCentre({ supabase }) {
         </div>
       </div>
 
-      {activeTab !== 'notifications' && <label className="gdwa-admin-search">
+      {activeTab !== 'notifications' && activeTab !== 'discovery' && <label className="gdwa-admin-search">
         Search this register
         <input
           type="search"
@@ -662,6 +735,23 @@ export default function AdminCentre({ supabase }) {
         />
       </label>}
 
+
+      {activeTab === 'discovery' && (
+        <section className="gdwa-discovery-centre">
+          <div className="gdwa-discovery-intro"><div><div className="eyebrow dark">NEW OPPORTUNITY PIPELINE</div><h3>Discover opportunities from trusted feeds</h3><p>GDWA checks enabled RSS and Atom feeds, collects candidate links and groups them for administrator review. Feed items are leads only—not proof that a vacancy is open or that applicants are eligible.</p></div><button type="button" className="gold" onClick={runDiscovery} disabled={discoveryRunning || saving}>{discoveryRunning ? 'Scanning sources…' : 'Run discovery now'}</button></div>
+          <div className="gdwa-discovery-stats"><div><b>{discoverySources.length}</b><span>Configured sources</span></div><div><b>{discoverySources.filter((s) => s.enabled).length}</b><span>Enabled sources</span></div><div><b>{discoveryCandidates.filter((c) => c.status === 'needs_review').length}</b><span>Needs review</span></div><div><b>{discoveryCandidates.filter((c) => c.status === 'draft_created').length}</b><span>Drafts created</span></div></div>
+          <form className="gdwa-discovery-source-form" onSubmit={addDiscoverySource}><h4>Add a trusted RSS / Atom source</h4><div className="gdwa-admin-fields">
+            <label>Source name<input required value={sourceForm.name} onChange={(e) => setSourceForm({ ...sourceForm, name: e.target.value })} placeholder="Official careers feed / opportunity provider" /></label>
+            <label>Feed URL<input required type="url" value={sourceForm.feed_url} onChange={(e) => setSourceForm({ ...sourceForm, feed_url: e.target.value })} placeholder="https://provider.example/feed.xml" /></label>
+            <label>GDWA pillar<select value={sourceForm.pillars} onChange={(e) => setSourceForm({ ...sourceForm, pillars: e.target.value })}>{['Freelancing & Remote Work','Digital Marketing','AI Business Centre','Affiliate Marketplace','Entrepreneurship','Investment Education'].map((p) => <option key={p}>{p}</option>)}</select></label>
+            <label>Country / eligibility scope<input value={sourceForm.country_scope} onChange={(e) => setSourceForm({ ...sourceForm, country_scope: e.target.value })} placeholder="Worldwide / Kenya / Africa" /></label>
+            <label>Check frequency<select value={sourceForm.cadence_hours} onChange={(e) => setSourceForm({ ...sourceForm, cadence_hours: Number(e.target.value) })}><option value={6}>Every 6 hours</option><option value={12}>Every 12 hours</option><option value={24}>Daily</option><option value={48}>Every 2 days</option><option value={168}>Weekly</option></select></label>
+          </div><button type="submit" className="gold" disabled={saving}>Add and enable source</button><p className="gdwa-admin-footnote">Only add feeds published by a provider or a reputable opportunity publisher. HTTPS is required. The discovery worker does not crawl arbitrary websites or follow feed redirects.</p></form>
+          <div className="gdwa-discovery-sources"><h4>Source directory</h4>{discoverySources.length ? discoverySources.map((source) => <article key={source.id}><div><strong>{source.name}</strong><small>{source.feed_url}</small><small>{source.country_scope} · Every {source.cadence_hours} hours · Last scan: {formatDate(source.last_checked_at)} · {source.last_status || 'Not checked yet'}{source.last_error ? ' · ' + source.last_error : ''}</small></div><button type="button" onClick={() => toggleDiscoverySource(source)} disabled={saving}>{source.enabled ? 'Pause' : 'Enable'}</button></article>) : <p>No discovery feeds have been configured yet. Add a trusted RSS or Atom feed above to begin collecting candidates.</p>}</div>
+          <div className="gdwa-discovery-candidates"><h4>Candidate review queue</h4>{discoveryCandidates.length ? discoveryCandidates.map((candidate) => <article key={candidate.id}><div className="gdwa-discovery-candidate-main"><span className={'gdwa-status ' + (candidate.status === 'needs_review' ? 'draft' : candidate.status === 'draft_created' ? 'live' : '')}>{statusLabel(candidate.status)}</span><strong>{candidate.title}</strong><small>{candidate.provider || 'Provider not identified'} · {candidate.category || 'Unclassified'} · {candidate.country || 'Location unknown'}</small><p>{candidate.summary || 'No feed summary was supplied.'}</p><small>First seen: {formatDate(candidate.first_seen_at)} · Last seen: {formatDate(candidate.last_seen_at)}</small>{candidate.review_note && <small>Review note: {candidate.review_note}</small>}</div><div className="gdwa-discovery-candidate-actions"><a href={candidate.source_url} target="_blank" rel="noreferrer">Open source ↗</a>{candidate.status === 'needs_review' && <><button type="button" onClick={() => createDraftFromCandidate(candidate)} disabled={saving}>Create unpublished draft</button><button type="button" className="danger" onClick={() => rejectDiscoveryCandidate(candidate)} disabled={saving}>Reject</button></>}</div></article>) : <p>No candidates have been collected. Configure a feed and run discovery to start the review queue.</p>}</div>
+          <p className="gdwa-admin-footnote">Discovery never publishes listings. Creating a draft only adds an unpublished record to the existing Opportunity Management Centre with verification status “unverified” and provider status “unknown”. Administrator review remains mandatory.</p>
+        </section>
+      )}
       {activeTab === 'opportunities' && (
         <section className="gdwa-review-queue" aria-labelledby="gdwa-review-queue-title">
           <div className="gdwa-review-queue-heading">
