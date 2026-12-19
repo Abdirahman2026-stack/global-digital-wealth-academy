@@ -37,7 +37,7 @@ function decode(value: string) {
 }
 function tag(block: string, names: string[]) {
   for (const name of names) {
-    const match = block.match(new RegExp(`<(?:[\\w-]+:)?${name}\\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w-]+:)?${name}\\s*>`, "i"));
+    const match = block.match(new RegExp(`<(?:[\\w-]+:)?${name}\b[^>]*>([\\s\\S]*?)<\\/(?:[\\w-]+:)?${name}\\s*>`, "i"));
     if (match?.[1]) return decode(match[1]);
   }
   return "";
@@ -53,7 +53,7 @@ function inferCategory(title: string, summary: string, pillars: string[]) {
  if (/affiliate|publisher|referral|commission/.test(t)) return "Affiliate Marketplace";
  if (/investment|investor|financial literacy|finance course/.test(t)) return "Investment Education";
  if (/grant|funding|startup|entrepreneur|business support|innovation/.test(all)) return "Entrepreneurship";
- if (/artificial intelligence|\\bai\\b|data annotat|machine learning|\\bnlp\\b|voice recording|speech contributor|information technology manager|ict manager|software engineer|data scientist/.test(all)) return "AI Business Centre";
+ if (/artificial intelligence|\bai\b|data annotat|machine learning|\bnlp\b|voice recording|speech contributor|information technology manager|ict manager|software engineer|data scientist/.test(all)) return "AI Business Centre";
  if (/marketing|communications|social media|content creator|media officer|communication officer/.test(t)) return "Digital Marketing";
  if (/freelanc|remote|work from home|home-based|online work|virtual assistant/.test(all)) return "Freelancing & Remote Work";
  if (/intern|volunteer|consultant|job|career|work|programme officer|driver|coordinator|technical officer|assistant/.test(t)) return "Freelancing & Remote Work";
@@ -61,7 +61,7 @@ function inferCategory(title: string, summary: string, pillars: string[]) {
 }
 function groupingKey(title: string, summary: string) {
  const text = title + " " + summary;
- const patterns = [/\\bJob ID\\s*[:#]?\\s*(\\d{4,})\\b/i, /\\bVacancy(?: no\\.?| number)?\\s*[:#]?\\s*([A-Z0-9/.-]{5,})\\b/i, /\\bNo\\.?\\s+du\\s+poste\\s*[:#]?\\s*([A-Z0-9/.-]{5,})\\b/i, /\\bNúmero de la vacante\\s*[:#]?\\s*([A-Z0-9/.-]{5,})\\b/i];
+ const patterns = [/\bJob ID\\s*[:#]?\\s*(\\d{4,})\b/i, /\bVacancy(?: no\\.?| number)?\\s*[:#]?\\s*([A-Z0-9/.-]{5,})\b/i, /\bNo\\.?\\s+du\\s+poste\\s*[:#]?\\s*([A-Z0-9/.-]{5,})\b/i, /\bNúmero de la vacante\\s*[:#]?\\s*([A-Z0-9/.-]{5,})\b/i];
  for (const pattern of patterns) { const m = text.match(pattern); if (m?.[1]) return "ilo:" + m[1].toLowerCase().replace(/[^a-z0-9]/g, ""); }
  return "";
 }
@@ -74,7 +74,7 @@ function inferWorkMode(title: string, summary: string) {
 }
 function inferEligibility(title: string, summary: string, country: string) {
  const text = (title + " " + summary).toLowerCase();
- if (/only (?:be )?(?:a )?(?:citizen|national|resident)s? of|must be (?:a )?(?:citizen|national|resident)|only nationals|only ugandan|only kenyan|local recruitment and eligibility criteria/.test(text)) return "restricted_nationality_or_local";
+ if (/only (?:be )?(?:a )?(?:citizen|national|resident)s? of|must be (?:a )?(?:citizen|national|resident)|only nationals|only ugandan|only kenyan|only offer a contract to persons who are|local recruitment and eligibility criteria/.test(text)) return "restricted_nationality_or_local";
  if (/external candidates|international applicants|worldwide|all nationalities/.test(text)) return "international_or_external";
  if (country && country.toLowerCase() !== "worldwide") return "location_specific_review";
  return "not assessed";
