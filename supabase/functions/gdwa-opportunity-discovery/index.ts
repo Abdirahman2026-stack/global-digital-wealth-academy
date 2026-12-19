@@ -49,14 +49,16 @@ function canonical(raw: string) {
   return u.toString().replace(/\/$/, "");
 }
 function inferCategory(title: string, summary: string, pillars: string[]) {
-  const t = (title + " " + summary).toLowerCase();
-  if (/affiliate|publisher|referral|commission/.test(t)) return "Affiliate Marketplace";
-  if (/investment|investor|financial literacy|finance course/.test(t)) return "Investment Education";
-  if (/grant|funding|startup|entrepreneur|business support|innovation/.test(t)) return "Entrepreneurship";
-  if (/artificial intelligence|\bai\b|data annot|machine learning|nlp|voice recording/.test(t)) return "AI Business Centre";
-  if (/marketing|communications|social media|content creator|media officer/.test(t)) return "Digital Marketing";
-  if (/freelanc|remote|intern|volunteer|consultant|job|career|work/.test(t)) return "Freelancing & Remote Work";
-  return pillars?.[0] || "Freelancing & Remote Work";
+ const t = title.toLowerCase();
+ if (/affiliate|publisher|referral|commission/.test(t)) return "Affiliate Marketplace";
+ if (/investment|investor|financial literacy|finance course/.test(t)) return "Investment Education";
+ if (/grant|funding|startup|entrepreneur|business support|innovation/.test(t)) return "Entrepreneurship";
+ if (/artificial intelligence|\bai\b|data annotat|machine learning|\bnlp\b|voice recording|speech contributor/.test(t)) return "AI Business Centre";
+ if (/marketing|communications|social media|content creator|media officer/.test(t)) return "Digital Marketing";
+ if (/freelanc|remote|intern|volunteer|consultant|job|career|work|information technology|programme officer|driver/.test(t)) return "Freelancing & Remote Work";
+ const s = summary.toLowerCase();
+ if (/grant|funding|startup|entrepreneur|business support|innovation/.test(s)) return "Entrepreneurship";
+ return pillars?.[0] || "Freelancing & Remote Work";
 }
 function parseItems(xml: string) {
   const blocks = [...xml.matchAll(/<(item|entry)\b[^>]*>([\s\S]*?)<\/\1\s*>/gi)].map((m) => m[2]);
