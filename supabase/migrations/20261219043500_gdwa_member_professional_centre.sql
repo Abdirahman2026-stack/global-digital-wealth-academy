@@ -4,9 +4,13 @@ create table if not exists public.gdwa_member_skills (id uuid primary key defaul
 create table if not exists public.gdwa_member_portfolio_items (id uuid primary key default gen_random_uuid(),user_id uuid not null references auth.users(id) on delete cascade,title text not null check (char_length(trim(title)) between 1 and 120),description text,project_url text,skills_used text[] not null default '{}',display_order integer not null default 0,created_at timestamptz not null default now(),updated_at timestamptz not null default now());
 create table if not exists public.gdwa_saved_opportunities (id uuid primary key default gen_random_uuid(),user_id uuid not null references auth.users(id) on delete cascade,opportunity_id uuid not null references public.opportunities(id) on delete cascade,created_at timestamptz not null default now(),unique(user_id,opportunity_id));
 alter table public.gdwa_member_professional_profiles enable row level security;alter table public.gdwa_member_skills enable row level security;alter table public.gdwa_member_portfolio_items enable row level security;alter table public.gdwa_saved_opportunities enable row level security;
+drop policy if exists "Members manage own professional profile" on public.gdwa_member_professional_profiles;
 create policy "Members manage own professional profile" on public.gdwa_member_professional_profiles for all to authenticated using ((select auth.uid())=user_id) with check ((select auth.uid())=user_id);
+drop policy if exists "Members manage own skills" on public.gdwa_member_skills;
 create policy "Members manage own skills" on public.gdwa_member_skills for all to authenticated using ((select auth.uid())=user_id) with check ((select auth.uid())=user_id);
+drop policy if exists "Members manage own portfolio" on public.gdwa_member_portfolio_items;
 create policy "Members manage own portfolio" on public.gdwa_member_portfolio_items for all to authenticated using ((select auth.uid())=user_id) with check ((select auth.uid())=user_id);
+drop policy if exists "Members manage own saved opportunities" on public.gdwa_saved_opportunities;
 create policy "Members manage own saved opportunities" on public.gdwa_saved_opportunities for all to authenticated using ((select auth.uid())=user_id) with check ((select auth.uid())=user_id);
 revoke all on public.gdwa_member_professional_profiles,public.gdwa_member_skills,public.gdwa_member_portfolio_items,public.gdwa_saved_opportunities from anon;
 grant select,insert,update,delete on public.gdwa_member_professional_profiles,public.gdwa_member_skills,public.gdwa_member_portfolio_items,public.gdwa_saved_opportunities to authenticated;
