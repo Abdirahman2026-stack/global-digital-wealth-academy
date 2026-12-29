@@ -46,8 +46,10 @@ create index if not exists gdwa_client_requests_status_idx on public.gdwa_client
 alter table public.gdwa_partner_enquiries enable row level security;
 alter table public.gdwa_client_requests enable row level security;
 
-revoke all on table public.gdwa_partner_enquiries from anon;
-revoke all on table public.gdwa_client_requests from anon;
+-- Supabase projects may grant broad default privileges on new public tables.
+-- Remove them explicitly, then grant only the operations used by the application.
+revoke all on table public.gdwa_partner_enquiries from anon, authenticated;
+revoke all on table public.gdwa_client_requests from anon, authenticated;
 grant select, insert, update on table public.gdwa_partner_enquiries to authenticated;
 grant select, insert, update on table public.gdwa_client_requests to authenticated;
 
