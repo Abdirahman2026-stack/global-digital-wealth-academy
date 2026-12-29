@@ -47,6 +47,10 @@ function opportunityReviewState(row) {
   const providerStatus = String(row?.provider_status || 'unknown').toLowerCase();
   if (providerStatus === 'closed' || providerStatus === 'not_accepting') return 'provider_closed';
   if (providerStatus === 'paused') return 'provider_paused';
+  // Keep GDWA verification status distinct from live provider availability.
+  // Unverified drafts must remain visible in the Unverified count even when
+  // provider availability is also unknown.
+  if (row?.verification_status === 'unverified') return 'unverified';
   if (providerStatus !== 'accepting') return 'provider_unconfirmed';
   const nextReviewAt = row?.next_review_at ? new Date(row.next_review_at) : null;
   if (nextReviewAt && !Number.isNaN(nextReviewAt.getTime()) && nextReviewAt.getTime() <= Date.now()) return 'provider_recheck';
